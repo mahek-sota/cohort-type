@@ -8,6 +8,9 @@ export interface Judgments {
   include_other_complications?: boolean;
   include_prediabetes?: boolean;
   hba1c_threshold?: number | null;
+  /** Unset means one result at or above the threshold is enough. */
+  hba1c_confirmation?: "two_dates" | null;
+  confirmation_window_days?: number | null;
 }
 
 export interface Preset {
@@ -73,6 +76,57 @@ export async function fetchEvidence(
     }
   }
   const url = `/api/patients/${encodeURIComponent(patientId)}/evidence?${params}`;
+  const body = await readJson<{ evidence: EvidenceRow[] }>(await fetch(url, { signal }));
+  return body.evidence;
+}
+
+export type Tier = "confirmed" | "probable" | "not_a_case";
+
+/** One rule from the backend's CASE_TIERS: a range over the patient's two facts. */
+export interface TierRule {
+  id: string;
+  text: string;
+  has_code: boolean | null;
+  min_dates: number;
+  max_dates: number | null;
+}
+
+export interface TierPatient {
+  id: string;
+  tier: Tier;
+  rules: string[];
+  has_code: boolean;
+  qualifying_dates: number;
+  evidence_rows: number;
+}
+
+export interface TierSummary {
+  tier: Tier;
+  label: string;
+  count: number;
+  rule_counts: Record<string, number>;
+}
+
+export interface CaseTiers {
+  population: number;
+  rules: {
+    hba1c_threshold: number;
+    code_groups: string[];
+    tiers: { tier: Tier; label: string; rules: TierRule[] }[];
+  };
+  tiers: TierSummary[];
+  patients: TierPatient[];
+}
+
+export async function fetchTiers(signal: AbortSignal): Promise<CaseTiers> {
+  return readJson(await fetch("/api/tiers", { signal }));
+}
+
+export async function fetchTierEvidence(
+  patientId: string,
+  signal: AbortSignal,
+): Promise<EvidenceRow[]> {
+  const url = `/api/tiers/patients/${encodeURIComponent(patientId)}`;
   const body = await readJson<{ evidence: EvidenceRow[] }>(await fetch(url, { signal }));
   return body.evidence;
 }

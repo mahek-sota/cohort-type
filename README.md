@@ -6,7 +6,11 @@ exactly which rows qualified each patient.
 
 It follows up [Counting Diabetics](https://medium.com/@maheksota56/how-many-diabetics-are-in-this-dataset-somewhere-between-41-and-474-816cb283baed) and [its implementation](https://github.com/mahek-sota/counting-diabetes), which counted the same synthetic
 population five defensible ways and got answers from 41 to 474. It also compares a naive LLM agent
-with a context-aware one on the question "How many diabetics are in this dataset?"
+with a context-aware one on the question "How many diabetics are in this dataset?" A third part adds
+a rule requiring a repeat HbA1c result, and sorts every patient into confirmed, probable, or not a
+case.
+
+Write-up: [I asked an AI how many diabetics were in my dataset. It made the same mistake I did](https://medium.com/@maheksota56/i-asked-an-ai-how-many-diabetics-were-in-my-dataset-it-made-the-same-mistake-i-did-110df6799c5e)
 
 ## Run the app
 
@@ -112,6 +116,49 @@ Making the judgments explicit changed how these numbers read:
 - **Prediabetes drives the top of the range.** 305 of the 474 patients in definition 3 have only
   that code.
 
+### Confirmation and case tiers
+
+One HbA1c at or above 6.5% usually isn't enough to call someone a case. Diagnosis normally needs a
+repeat result. Two additions make that judgment explicit:
+
+- **"Require a repeat result"** is a switch under the HbA1c slider. It counts a patient only if
+  they have qualifying results on two different calendar dates, and their evidence then shows every
+  qualifying result. Under "Either one", it applies only to the lab source, so diagnosis records
+  still count on their own. The API also accepts a window (`confirmation_window_days`). The builder
+  leaves it out for the reason given below.
+- **The "Case tiers" tab** classifies every patient with fixed rules, written as data in
+  `CASE_TIERS` (`backend/src/phenoctx/tiers.py`). Click a tier to see its patients, and a patient to
+  see the rule and rows that put them there.
+  - **Confirmed:** two qualifying HbA1c results on different dates, or a diabetes diagnosis or
+    complication code plus at least one qualifying result.
+  - **Probable:** a diabetes code with no qualifying result, or one qualifying date and no code.
+  - **Not a case:** everything else, including patients whose only code is prediabetes.
+
+| Definition | Confirmation off | Confirmation on |
+|---|---:|---:|
+| 4. Any HbA1c at or above 6.5 | 41 | 35 |
+| 5. Definition 2 or definition 4 | 142 | 138 |
+
+| Tier | Patients | % of population |
+|---|---:|---:|
+| Confirmed | 41 | 3.6% |
+| Probable | 128 | 11.1% |
+| Not a case | 984 | 85.3% |
+
+- **Confirmation removes 6 patients, and none of them changes tier.** 5 had a later result below
+  6.5, and 1 had only one HbA1c ever. All 6 have a diabetes code, so "code plus a qualifying result"
+  keeps them confirmed. In this data, confirmation changes a count but not a classification.
+- **The probable tier is the one-way disagreement above.** All 128 have a code and never reach 6.5.
+  26 were never tested, 36 peaked between 5.7 and 6.4, and 66 never went above 5.7.
+- **A confirmation window would measure the simulator.** The median gap between the first two
+  qualifying results is 371 days. Synthea advances in 7-day steps, so an annual visit lands 53
+  weeks later. The lab cohort is 18 with a 365-day window and 32 with a 371-day window.
+
+The full tables, including why each patient dropped out, are in
+[article_assets/part3_results.md](article_assets/part3_results.md). The data check behind the rule is
+in [article_assets/confirmation_check.md](article_assets/confirmation_check.md). Both are generated
+by scripts in `scripts/`, listed under Development.
+
 ### Agents
 
 Each agent ran 10 times on the same question, using the same local model.
@@ -156,7 +203,16 @@ The full comparison is in [article_assets/comparison.md](article_assets/comparis
 ## Limitations
 
 - **Synthetic data.** Synthea generates patients from disease models, so codes and labs agree more
-  neatly than they would in real records. The one-way disagreement above may not hold elsewhere.
+  neatly than they would in real records. The one-way disagreement above may not hold elsewhere,
+  and that's why confirmation moves no one between tiers here.
+- **Synthetic patients are tested on a simulator's schedule.** The median yearly HbA1c rate for
+  tested patients with a diabetes code is 1.6, the same as one Australian general-practice study.
+  But the most-tested quarter gets about twice that study's rate, 23% of gaps between tests are
+  exactly 7 days, and annual tests fall exactly 53 weeks apart. Real patients are tested less
+  regularly, so confirmation results, and anything that depends on time between tests, may differ
+  in real data. See
+  [article_assets/testing_frequency_caveat.md](article_assets/testing_frequency_caveat.md), which is
+  a caveat, not a finding. Some results also predate HbA1c's clinical use (53 rows before 1980).
 - **One population.** Counts come from a single pinned run. [data/README.md](data/README.md) covers
   why it can't be regenerated exactly.
 - **One small model, one question, 10 runs each.** These results say little about a stronger model.
@@ -170,15 +226,19 @@ The full comparison is in [article_assets/comparison.md](article_assets/comparis
   inclusive one.
 - **Only the Ollama path has produced results.** The Anthropic path has been tested with fakes, and
   has not completed a real run.
-- **Definitions are simple.** Stop dates are ignored, one HbA1c result is enough, and medications
+- **Definitions are simple.** Stop dates are ignored, confirmation means a repeat HbA1c only
+  (not HbA1c plus a glucose test on the same day, which diagnosis also allows), and medications
   aren't considered.
+- **The case tiers are one fixed rule set.** The threshold is 6.5% and the code groups are fixed.
+  Changing them means editing `CASE_TIERS`.
 - **The frontend has no automated tests.** It was checked in a browser.
 
 ## Next steps
 
 - Active-as-of-date definitions, so a resolved condition stops counting.
 - Reviewer approval of definitions before they can be used.
-- Real EHR data, where messier records would test these judgments.
+- Real EHR data, where messier records would test these judgments, including the confirmation rule.
+- Confirmation by a different test on the same day (HbA1c plus fasting glucose).
 - More runs across stronger models, and more than one question.
 
 ## Development
@@ -190,4 +250,15 @@ make data-check   # with the full CSVs: confirms they are the canonical populati
 make extract      # with the full CSVs: rebuilds data/extract/
 ```
 
-Choices worth explaining are in [DECISIONS.md](DECISIONS.md).
+The part 3 figures are regenerated by two scripts. Both give the same output from the extract
+or the full CSVs, except the testing caveat, which needs birth and death dates and so needs the
+full CSVs:
+
+```bash
+cd backend
+uv run python ../scripts/confirmation_check.py   # article_assets/confirmation_check.md
+uv run python ../scripts/part3_results.py        # part3_results.md, testing_frequency_caveat.md
+```
+
+Choices worth explaining are in [DECISIONS.md](DECISIONS.md), and surprises found along the way are
+in [NOTES.md](NOTES.md).

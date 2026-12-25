@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { fetchEvidence, type EvidenceRow, type Judgments } from "./api";
+import type { EvidenceRow } from "./api";
 
 function plainName(row: EvidenceRow): string {
   return row.table === "observations" ? "HbA1c result" : row.description.replace(/ \(.*\)$/, "");
@@ -8,8 +8,14 @@ function plainName(row: EvidenceRow): string {
 
 interface Props {
   patientId: string;
-  judgments: Judgments;
+  /** Identifies what `load` returns besides the patient, such as the definition's judgments. */
+  requestKey: string;
+  load: (signal: AbortSignal) => Promise<EvidenceRow[]>;
+  /** Starts the record count line, as in "Counts because of 3 records". */
+  lead: string;
+  emptyMessage: string;
   onClose: () => void;
+  children?: ReactNode;
 }
 
 interface Loaded {
@@ -18,15 +24,26 @@ interface Loaded {
   error: string | null;
 }
 
-export default function EvidencePanel({ patientId, judgments, onClose }: Props) {
+export default function EvidencePanel({
+  patientId,
+  requestKey,
+  load,
+  lead,
+  emptyMessage,
+  onClose,
+  children,
+}: Props) {
   const panel = useRef<HTMLElement>(null);
   const scrolledTo = useRef<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const key = JSON.stringify([patientId, judgments]);
+  const key = JSON.stringify([patientId, requestKey]);
+  // The caller passes a new function each render, so only the key decides when to refetch.
+  const loader = useRef(load);
+  loader.current = load;
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchEvidence(patientId, judgments, controller.signal)
+    loader.current(controller.signal)
       .then((rows) => setLoaded({ key, rows, error: null }))
       .catch((error: Error) => {
         if (error.name !== "AbortError") {
@@ -34,7 +51,7 @@ export default function EvidencePanel({ patientId, judgments, onClose }: Props) 
         }
       });
     return () => controller.abort();
-  }, [key, patientId, judgments]);
+  }, [key]);
 
   // Results for an earlier patient or definition must not appear under the current one.
   const current = loaded?.key === key ? loaded : null;
@@ -61,7 +78,7 @@ export default function EvidencePanel({ patientId, judgments, onClose }: Props) 
           </h2>
           {current?.rows && current.rows.length > 0 && (
             <p className="mt-1 text-sm text-ink-soft">
-              Counts because of {current.rows.length}{" "}
+              {lead} {current.rows.length}{" "}
               {current.rows.length === 1 ? "record" : "records"}
             </p>
           )}
@@ -75,6 +92,8 @@ export default function EvidencePanel({ patientId, judgments, onClose }: Props) 
         </button>
       </div>
 
+      {children}
+
       {!current && <p className="mt-5 text-sm text-ink-soft">Loading the records.</p>}
       {current?.error && (
         <p role="alert" className="mt-5 text-sm">
@@ -83,7 +102,7 @@ export default function EvidencePanel({ patientId, judgments, onClose }: Props) 
       )}
       {current?.rows?.length === 0 && (
         <p className="mt-5 rounded-lg bg-paper p-4 text-sm">
-          This patient doesn't count under the current definition.
+          {emptyMessage}
         </p>
       )}
       {current?.rows && current.rows.length > 0 && (

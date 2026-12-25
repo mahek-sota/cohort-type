@@ -37,6 +37,12 @@ class Judgments(BaseModel):
 
     `both` means either source qualifies a patient. A judgment that does not apply must be left
     unset, so a definition never appears to rely on evidence it ignores.
+
+    `hba1c_confirmation` unset means one result at or above the threshold is enough. `two_dates`
+    requires qualifying results on at least two different calendar dates, and
+    `confirmation_window_days`, if set, requires two of those dates to be at most that many days
+    apart. Confirmation applies only to the HbA1c source: under `both`, a code still qualifies a
+    patient on its own.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -47,6 +53,8 @@ class Judgments(BaseModel):
     include_other_complications: bool = False
     include_prediabetes: bool = False
     hba1c_threshold: float | None = Field(default=None, gt=0, le=20)
+    hba1c_confirmation: Literal["two_dates"] | None = None
+    confirmation_window_days: int | None = Field(default=None, gt=0, le=36500)
 
     @model_validator(mode="after")
     def only_applicable_judgments(self) -> "Judgments":
@@ -59,6 +67,10 @@ class Judgments(BaseModel):
             raise ValueError("codes evidence cannot set hba1c_threshold")
         if self.evidence != "codes" and self.hba1c_threshold is None:
             raise ValueError(f"{self.evidence} evidence needs hba1c_threshold")
+        if self.evidence == "codes" and self.hba1c_confirmation is not None:
+            raise ValueError("codes evidence cannot set hba1c_confirmation")
+        if self.hba1c_confirmation is None and self.confirmation_window_days is not None:
+            raise ValueError("confirmation_window_days needs hba1c_confirmation")
         return self
 
     def condition_codes(self) -> list[str]:
@@ -165,6 +177,21 @@ _LAB_ROWS = """
     FROM observations
     WHERE CODE = ? AND TRY_CAST(VALUE AS DOUBLE) >= ?
 """
+# Patients with qualifying results on two different calendar dates. The closest two dates are
+# always neighbours once sorted, so comparing each date with the previous one is enough to apply
+# a window. {window} is empty, or a comparison against a bound parameter.
+_CONFIRMED_PATIENTS = """
+    SELECT PATIENT FROM (
+        SELECT PATIENT, day - lag(day) OVER (PARTITION BY PATIENT ORDER BY day) AS gap
+        FROM (
+            SELECT DISTINCT PATIENT, CAST(DATE AS DATE) AS day
+            FROM observations
+            WHERE CODE = ? AND TRY_CAST(VALUE AS DOUBLE) >= ?
+        )
+    )
+    WHERE gap IS NOT NULL {window}
+    GROUP BY PATIENT
+"""
 
 
 def _evidence_query(judgments: Judgments) -> tuple[str, list[object]]:
@@ -174,8 +201,18 @@ def _evidence_query(judgments: Judgments) -> tuple[str, list[object]]:
         parts.append(_CONDITION_ROWS)
         params.append(judgments.condition_codes())
     if judgments.evidence != "codes":
-        parts.append(_LAB_ROWS)
-        params.extend([HBA1C_LOINC, judgments.hba1c_threshold])
+        lab_params: list[object] = [HBA1C_LOINC, judgments.hba1c_threshold]
+        if judgments.hba1c_confirmation is None:
+            parts.append(_LAB_ROWS)
+            params.extend(lab_params)
+        else:
+            # Every qualifying row of a confirmed patient is evidence, so both dates are shown.
+            window = "" if judgments.confirmation_window_days is None else "AND gap <= ?"
+            confirmed = _CONFIRMED_PATIENTS.format(window=window)
+            parts.append(f"{_LAB_ROWS} AND PATIENT IN ({confirmed})")
+            params.extend([*lab_params, *lab_params])
+            if judgments.confirmation_window_days is not None:
+                params.append(judgments.confirmation_window_days)
     return " UNION ALL ".join(parts), params
 
 

@@ -3,11 +3,13 @@ import { useEffect, useMemo, useState } from "react";
 import AgentComparison from "./AgentComparison";
 import {
   fetchCohort,
+  fetchEvidence,
   fetchPresets,
   type Cohort,
   type DecodedAnswer,
   type Preset,
 } from "./api";
+import CaseTiers from "./CaseTiers";
 import CohortCount from "./CohortCount";
 import DefinitionBuilder from "./DefinitionBuilder";
 import { draftFromJudgments, judgmentsFromDraft, matchingPreset, type Draft } from "./definition";
@@ -17,7 +19,7 @@ import PatientList from "./PatientList";
 // Long enough to skip intermediate slider values, short enough to feel live.
 const COUNT_DELAY_MS = 80;
 
-type Tab = "build" | "patients" | "agents";
+type Tab = "build" | "patients" | "tiers" | "agents";
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("build");
@@ -91,6 +93,7 @@ export default function App() {
   const tabs: { id: Tab; label: string }[] = [
     { id: "build", label: "Definition" },
     { id: "patients", label: validCohort ? `Patients (${validCohort.count})` : "Patients" },
+    { id: "tiers", label: "Case tiers" },
     { id: "agents", label: "What AI assumed" },
   ];
 
@@ -138,7 +141,7 @@ export default function App() {
             )}
           </div>
 
-          <div role="tablist" className="mt-5 flex gap-6">
+          <div role="tablist" className="mt-5 flex gap-4 overflow-x-auto sm:gap-6">
             {tabs.map((item) => (
               <button
                 key={item.id}
@@ -232,7 +235,10 @@ export default function App() {
                   {selectedPatient ? (
                     <EvidencePanel
                       patientId={selectedPatient}
-                      judgments={judgments}
+                      requestKey={JSON.stringify(judgments)}
+                      load={(signal) => fetchEvidence(selectedPatient, judgments, signal)}
+                      lead="Counts because of"
+                      emptyMessage="This patient doesn't count under the current definition."
                       onClose={() => setSelectedPatient(null)}
                     />
                   ) : (
@@ -259,6 +265,8 @@ export default function App() {
             )}
           </div>
         )}
+
+        {tab === "tiers" && <CaseTiers />}
 
         {tab === "agents" && <AgentComparison onOpenInBuilder={openInBuilder} />}
       </main>

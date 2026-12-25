@@ -13,6 +13,7 @@ export interface Draft {
   includeOtherComplications: boolean;
   includePrediabetes: boolean;
   threshold: number;
+  requireConfirmation: boolean;
 }
 
 export function draftFromJudgments(judgments: Judgments): Draft {
@@ -23,13 +24,19 @@ export function draftFromJudgments(judgments: Judgments): Draft {
     includeOtherComplications: judgments.include_other_complications ?? false,
     includePrediabetes: judgments.include_prediabetes ?? false,
     threshold: judgments.hba1c_threshold ?? DEFAULT_THRESHOLD,
+    requireConfirmation: judgments.hba1c_confirmation === "two_dates",
   };
 }
 
 /** Returns the judgments to send, or null when the draft isn't a complete definition yet. */
 export function judgmentsFromDraft(draft: Draft): Judgments | null {
+  // Sent only when on, so a definition without it is identical to the presets and saved answers.
+  const labs = {
+    hba1c_threshold: draft.threshold,
+    ...(draft.requireConfirmation ? { hba1c_confirmation: "two_dates" as const } : {}),
+  };
   if (draft.evidence === "labs") {
-    return { evidence: "labs", hba1c_threshold: draft.threshold };
+    return { evidence: "labs", ...labs };
   }
   const codeGroups = {
     include_diagnosis: draft.includeDiagnosis,
@@ -42,7 +49,7 @@ export function judgmentsFromDraft(draft: Draft): Judgments | null {
   }
   return draft.evidence === "codes"
     ? { evidence: "codes", ...codeGroups }
-    : { evidence: "both", ...codeGroups, hba1c_threshold: draft.threshold };
+    : { evidence: "both", ...codeGroups, ...labs };
 }
 
 function sameDefinition(a: Judgments | null, b: Judgments | null): boolean {

@@ -1,0 +1,65 @@
+# Notes
+
+Surprises found along the way. Decisions go in DECISIONS.md.
+
+## Part 3, step 1: Confirmation data check
+
+Figures come from `scripts/confirmation_check.py` unless stated otherwise.
+
+- **Confirmation barely changes the lab cohort.** 35 of the 41 patients with a result >= 6.5 have a
+  second qualifying result on a different date. Only 6 would drop out: 5 have a later result below
+  6.5 and 1 has a single HbA1c ever.
+- **Synthea tests HbA1c far more often than real care does.** 465 of 1,153 patients (40%) have at
+  least one result, the median tested patient has 10, and 40 patients have 50 or more (max 252 in
+  under 10 years). The most common gap between consecutive tests is 7 days (2,068 times), then 371
+  days (1,945). HbA1c reflects about three months of glucose, so weekly repeats aren't clinically
+  meaningful.
+- **The confirming result is almost always a year later.** The median gap between first and second
+  qualifying dates is 371 days, and so are the 25th and 75th percentiles. Synthea simulates in
+  7-day steps (`generate.timestep = 604800000` ms in the generating jar's `synthea.properties`), so
+  a yearly visit lands on the first step after 365 days, which is 53 weeks or 371 days. 95% of all
+  gaps between HbA1c dates are whole weeks. In practice a repeat test usually comes within weeks to months, so a confirmation
+  window would mostly test the simulator's schedule, not the patients.
+- **HbA1c results go back to 1959.** 53 rows from 6 patients predate 1980, before HbA1c was in
+  routine clinical use. Synthea applies today's care pathways to the whole simulated history. Not
+  fixed: the app takes the data as it is.
+- **18 of the 41 patients' most recent result is below 6.5.** Usually that's treatment working, and
+  it isn't a reason to drop a confirmed case, but it shows how much a "latest value" rule would
+  differ from an "ever" rule.
+- **The same-date edge case doesn't occur among qualifying results.** 34 patient-days hold two HbA1c
+  results (17 patients, about 12 hours apart, identical values), but none has two qualifying results,
+  and none straddles 6.5. The same-date rule has to be tested on constructed data.
+- **"Tests per patient" and "distinct test dates per patient" look identical, but they differ.**
+  8,804 tests fall on 8,770 patient-dates. The difference touches 17 patients and moves the mean
+  from 18.93 to 18.86, which rounds to the same 18.9.
+
+## Part 3, step 2: Confirmation judgment
+
+- **A confirmation window mostly measures Synthea's schedule.** The confirmed lab cohort is 35 with
+  no window, 13 with 90 days, 18 with 365 days, and 32 with 371 days. Moving the window from 365 to
+  371 days adds 14 patients, whose closest qualifying dates are exactly 53 weekly steps apart (see
+  step 1). Any window near a year gives a count set by the simulator's time step.
+
+## Part 3, step 3: Case tiers
+
+- **On this data, the confirmation rule moves no one between tiers.** All 41 high-HbA1c patients also
+  have a diabetes code. The 6 who fail confirmation are still confirmed by "code + one qualifying
+  result". Confirmed 41 (35 match both rules), probable 128 (all "code, no qualifying HbA1c"), not a
+  case 984. "One qualifying date, no code" matches nobody, so its tests rely on constructed data.
+- **Probable is all coded patients without a high result.** 128 of the 169 coded patients never have
+  an HbA1c >= 6.5. 102 of them were tested and never reached 6.5, and 26 were never tested. In Synthea this may reflect
+  modelled treatment, or diagnosis on other criteria. Part 3's results should break this group down
+  rather than call them "unconfirmed".
+
+## Part 3, step 5: Article results
+
+- **Synthea's median HbA1c testing rate matches real-world data, but its spread doesn't.** Coded
+  patients tested at least once have a median of 1.6 tests a year, the same as Imai et al.'s
+  Australian general-practice median. Synthea's upper quartile is 4.2 against 2.2. I expected
+  Synthea to over-test across the board. It over-tests a minority, in weekly bursts.
+- **A first rough estimate was wrong.** Counting tests in the 10-year window without adjusting for
+  each patient's time alive gave about 1.4 a year. Per person-year it's 1.6, or 1.3 including
+  untested patients.
+- **One dropout has an HbA1c of 3.9%.** Patient `92edad` has 77 tests, and the most recent is
+  3.9%, below the usual physiological floor of about 4%. It's left as it is, like the pre-1980
+  results.

@@ -230,3 +230,143 @@ Non-obvious choices, recorded in the step where they were made.
 - **An empty result never matches.** A query that found nobody isn't the same decision as a definition
   that happens to select nobody.
 - **Live answers aren't scored.** Scoring would double the wait, and the decoding is the useful part.
+
+## Part 3, step 1: Confirmation data check
+
+- **"Different dates" means different calendar dates.** Same-day repeats in the data are about 12
+  hours apart, and a same-day repeat isn't independent confirmation, so the timestamp would be the
+  wrong grain.
+- **"Later result below 6.5" means dated after the first qualifying result.** It describes what the
+  record shows next, not whether the patient is a case.
+- **The check reuses the app's qualifying test.** `TRY_CAST(VALUE AS DOUBLE) >= 6.5`, so the script
+  and the cohort can't disagree on which rows qualify. Every value is numeric, so the cast drops
+  nothing.
+- **The script imports the app's loader.** It runs on the full CSVs or the extract with identical
+  output, since the extract keeps every HbA1c row.
+
+## Part 3, step 2: Confirmation judgment
+
+- **Off is `None`, not a string.** It works like `hba1c_threshold`: a judgment that isn't set. Every
+  preset's `model_dump(exclude_none=True)` is unchanged, so the agents' `list_presets` output, the
+  saved runs, and the decoder's 831 candidates stay exactly as they were. A test checks this.
+- **The agents' tool schema doesn't offer confirmation.** It's a hand-written copy of the
+  judgments, and adding a field would change the setup a rerun gets compared against. The context
+  agent can't ask for a confirmed cohort, and the decoder never proposes one.
+- **Confirmation applies to the HbA1c source only.** Under `both`, a code still qualifies a patient
+  on its own, so `both` with confirmation is codes OR confirmed labs (115 + confirmed = 138).
+- **The window is "two qualifying dates at most N days apart", inclusive, in calendar days.** Only
+  neighbouring dates need comparing, because the closest pair is always adjacent once sorted.
+- **Evidence lists every qualifying row of a confirmed patient, not just the confirming pair.**
+  This keeps `Evidence` unchanged and shows the full record. With a window, the pair is visible
+  from the dates. Patients who aren't confirmed get no evidence, as before.
+- **Counts are checked against a second implementation.** A test restates the rule in plain Python
+  over the raw rows and compares patient sets across thresholds and windows, so the SQL isn't only
+  checked against numbers it produced itself.
+- **Constructed data covers the cases the real data lacks.** `tiny_db` in conftest builds a small
+  database in the app's schema. It covers same-day pairs, calendar days versus hours, and window
+  edges.
+
+## Part 3, step 3: Case tiers
+
+- **The rules are one dict, `CASE_TIERS` in `tiers.py`, applied by a small generic matcher.** Each
+  patient is reduced to two facts: has a diabetes code, and how many distinct dates have a
+  qualifying HbA1c. Each rule is a range over those facts. There's no tier-specific SQL: the rows
+  come from the cohort builder, so a tier's evidence matches what the explorer shows.
+- **"Not a case" is a rule, not a fallback.** A test checks that every combination of the two facts
+  matches exactly one tier. A fallback would quietly absorb any gap in the rules. Breaking a rule on
+  purpose showed that only this test catches an overlap, because the first matching tier wins.
+- **"Exactly one qualifying HbA1c" means one qualifying date.** Two results on the same day count
+  once, the same as the confirmation rule in step 2. So two same-day results with no code are
+  probable, not confirmed.
+- **A diabetes code means diagnosis or either complication group, never prediabetes.** A
+  prediabetes code adds nothing, so prediabetes-only patients are "not a case". A patient with
+  prediabetes and one high result would be probable through the lab rule, and that case doesn't
+  occur in the data.
+- **The threshold is fixed at 6.5 and the tiers take no parameters.** The tiers are a fixed
+  reference classification, not another definition to tune. The rule texts state 6.5, and a test
+  keeps them in step with `hba1c_threshold`.
+- **A patient matches every rule in their tier that applies.** For example, 35 confirmed patients
+  match both confirmed rules. This shows that tiers don't depend on one rule alone.
+- **`GET /tiers` lists every patient, `GET /tiers/patients/{id}` returns the rows.** This follows
+  the existing cohort/evidence split. The list includes the 984 non-cases (165 KB in total), so the
+  panel can open any tier.
+- **`TypedDict` comes from `typing_extensions`.** Pydantic requires that on Python 3.11, and it's
+  already a pydantic dependency, so nothing new is installed.
+
+## Part 3, step 4: Confirmation switch and Case tiers panel
+
+- **The builder has the switch but no window control.** Step 2 showed the window count jumps from
+  18 to 32 between 365 and 371 days because of Synthea's weekly step. A slider would invite readers
+  to tune that artefact. The window stays available in the API.
+- **`hba1c_confirmation` is sent only when the switch is on.** An unchanged definition then matches
+  the presets and saved agent answers, so the preset highlight and the "these are the agent's
+  decisions" banner work as before. Turning the switch on reads as "Custom definition".
+- **The help text follows the switch.** "One result at this level qualifies a patient" would be
+  false with it on. Under "Either one" the switch also says diagnosis records still count alone.
+- **Case tiers get their own tab.** Click-through needs a patient list and a records panel side by
+  side, which wouldn't fit beside the count. The tab states that tiers are a fixed classification,
+  separate from the definition being built.
+- **`EvidencePanel` takes a loader instead of judgments.** Both tabs share one timeline, and the
+  panel keeps its earlier behaviour: results are keyed, it scrolls once, and stale rows are hidden.
+  The loader sits in a ref, so a new function on each render doesn't refetch.
+- **Tier rule texts use plain words** ("at or above 6.5%"), matching the builder. The texts come from
+  the backend dict, so the panel and the API can't describe the rules differently.
+- **The tab row scrolls sideways on narrow screens.** Four tabs need about 380 px at the small gap,
+  more than a 375 px phone has. Scrolling the row keeps every label whole and the page from widening.
+- **Checked in a real browser, as in earlier frontend steps:** preset counts unchanged. The switch
+  gives 41 → 35 for HbA1c and 142 → 138 for "Either", and back again. Confirmed evidence shows two or
+  more dates. Each tier opens a patient with the right rule and rows. No console errors.
+
+## Part 3, step 5: Article results
+
+- **One script produces both result files.** `scripts/part3_results.py` gets counts from
+  `build_cohort` and `build_tiers`, so the article's numbers are the numbers the app shows, not a
+  second implementation that could drift.
+- **The testing comparison uses per-person-years inside Synthea's export window.** It counts coded
+  patients, only the time each was alive in 2016-09-18 to 2026-09-18, and only those observed for
+  at least a year, since a short span turns one test into a high yearly rate. Medians are reported
+  both with and without untested patients, because the comparison study's inclusion rules aren't
+  identical.
+- **One real-world source, confirmed from the paper itself.** Imai et al. 2021 (1.6 tests a year)
+  was read on PMC. A US study found in search couldn't be read, so it isn't cited. The ADA wording
+  comes only from secondary summaries, and both result files say so.
+- **The caveat is about timing, not volume.** The median yearly rate matches the study (1.6), so
+  "Synthea tests too much" would be wrong at the median. The defensible point is the spread (upper
+  quartile 4.2 vs 2.2) and the weekly and 53-week spacing.
+- **Drop-out reasons are derived from the data, not labelled by hand.**
+- **`part3_article_brief.md` is hand-written for drafting in Claude on the web.** It points each
+  figure at the generated file it comes from, and every figure was checked against those files
+  with a script. If a script is rerun, the generated files win. It also records sourcing status,
+  including a superseded preliminary figure (1.4 tests a year), so it can't leak into the article.
+
+## Part 3, step 6: README
+
+- **The testing caveat needs the full CSVs, and the extract stays `Id`-only.** I found this by
+  running the scripts on the extract before claiming they matched. Person-years need birth and
+  death dates, and adding them to the committed extract would reverse the "keep only `Id`"
+  decision for one caveat. On the extract, the script writes `part3_results.md` identically and
+  skips the caveat with a message. The README says which file needs which data.
+- **The README describes the tiers as fixed rules and states the window is API-only**, with the
+  reason. A reader who finds `confirmation_window_days` in the code then knows why the builder
+  leaves it out.
+- **The testing limitation leads with the matching median.** Saying synthetic patients are simply
+  "tested more" would be wrong at the median, so it names what differs: the spread and the regular
+  spacing.
+
+## Part 3: Article screenshots
+
+- **Check everything, then save everything.** `scripts/capture_part3_screens.py` captures into a
+  temporary folder and moves the files only if every check passed, so a mismatch never leaves a mix
+  of old and new images.
+- **The "lowest patient id" picks come from the API.** The page is then checked against them, so
+  the screenshot can't just confirm whatever the page happens to show.
+- **Shots 1 and 2 and the GIF share one clip.** Turning the switch on removes the preset rationale
+  and shortens the page. On the first run, that silently cut the GIF to its first 1.5 seconds,
+  because ffmpeg stops at a frame of a different size. The capture browser now pads the page bottom
+  (an injected style, not an app change) and scrolls to the top after each click, because the
+  sticky count card is drawn wherever the scroll left it. The script also checks frame sizes and
+  the GIF's length.
+- **The GIF is built from 2× screenshots, not a video.** It's cropped and as sharp as the PNGs,
+  and each frame lasts as long as it was on screen, so the 1.5-second holds are real.
+- **Playwright is pinned to 1.64.1.** That version matches the installed Chromium build, which
+  avoids a browser download. It's the same version `record_gif.py` resolved to.

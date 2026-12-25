@@ -46,6 +46,8 @@ interface Props {
 }
 
 const SECTION_TITLE = "font-serif text-xl font-semibold";
+const SWITCH =
+  "relative h-6 w-10 shrink-0 rounded-full bg-line transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:after:translate-x-4";
 
 export default function DefinitionBuilder({
   presets,
@@ -139,10 +141,7 @@ export default function DefinitionBuilder({
                     onChange={(event) => onChange({ ...draft, [group.key]: event.target.checked })}
                     className="peer sr-only"
                   />
-                  <span
-                    aria-hidden="true"
-                    className="relative h-6 w-10 shrink-0 rounded-full bg-line transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:after:translate-x-4"
-                  />
+                  <span aria-hidden="true" className={SWITCH} />
                 </label>
               ))}
             </div>
@@ -168,8 +167,29 @@ export default function DefinitionBuilder({
               </output>
             </div>
             <p className="mt-1 text-sm text-ink-faint">
-              HbA1c is a blood sugar test. One result at this level qualifies a patient.
+              HbA1c is a blood sugar test.{" "}
+              {draft.requireConfirmation
+                ? "A patient needs two results at this level, on different dates."
+                : "One result at this level qualifies a patient."}
             </p>
+            <label className="mt-4 flex cursor-pointer items-center justify-between gap-4 rounded-lg py-2 text-sm">
+              <span>
+                <span className="font-medium">Require a repeat result</span>
+                <span className="block text-ink-faint">
+                  A second result at this level on a different date, as diagnosis usually requires
+                  {draft.evidence === "both" ? ". Diagnosis records still count on their own" : ""}
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={draft.requireConfirmation}
+                onChange={(event) =>
+                  onChange({ ...draft, requireConfirmation: event.target.checked })
+                }
+                className="peer sr-only"
+              />
+              <span aria-hidden="true" className={SWITCH} />
+            </label>
           </fieldset>
         )}
       </div>

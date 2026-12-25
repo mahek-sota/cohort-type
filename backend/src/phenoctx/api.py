@@ -10,6 +10,7 @@ from pydantic import BaseModel, ValidationError
 
 from phenoctx.cohort import PRESETS, Evidence, Judgments, build_cohort, patient_evidence
 from phenoctx.db import REPO_ROOT, connect
+from phenoctx.tiers import TierEvidence, TierResult, build_tiers, patient_tier
 
 AGENT_RUNS_PATH = REPO_ROOT / "data" / "agent_runs.json"
 
@@ -101,6 +102,20 @@ def evidence(
     return EvidenceResponse(
         patient_id=patient_id, evidence=patient_evidence(cursor, judgments, patient_id)
     )
+
+
+@app.get("/tiers")
+def tiers(cursor: Cursor) -> TierResult:
+    """Classify every patient into a case tier, using the rules in `phenoctx.tiers.CASE_TIERS`."""
+    return build_tiers(cursor)
+
+
+@app.get("/tiers/patients/{patient_id}")
+def tier_evidence(patient_id: str, cursor: Cursor) -> TierEvidence:
+    """Return one patient's tier and the rows that put them there."""
+    if cursor.execute("SELECT 1 FROM patients WHERE Id = ?", [patient_id]).fetchone() is None:
+        raise HTTPException(status_code=404, detail=f"Unknown patient: {patient_id}")
+    return patient_tier(cursor, patient_id)
 
 
 @app.get("/live/status")
