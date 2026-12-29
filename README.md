@@ -8,7 +8,8 @@ It follows up [Counting Diabetics](https://medium.com/@maheksota56/how-many-diab
 population five defensible ways and got answers from 41 to 474. It also compares a naive LLM agent
 with a context-aware one on the question "How many diabetics are in this dataset?" A third part adds
 a rule requiring a repeat HbA1c result, and sorts every patient into confirmed, probable, or not a
-case.
+case. A fourth part runs a published phenotype algorithm on the same patients and compares it with
+these definitions.
 
 Write-up: [I asked an AI how many diabetics were in my dataset. It made the same mistake I did](https://medium.com/@maheksota56/i-asked-an-ai-how-many-diabetics-were-in-my-dataset-it-made-the-same-mistake-i-did-110df6799c5e)
 
@@ -53,7 +54,7 @@ This is only for re-running the comparison. It replaces `data/agent_runs.json` a
 current results came from Ollama with `qwen2.5:7b-instruct`, as recorded in those files.
 
 This needs the full Synthea CSVs in `data/synthea/csv/`, because the agents explore all the data and
-the extract holds only diabetes rows. [data/README.md](data/README.md) explains how to get them.
+the extract holds only the rows the app reads. [data/README.md](data/README.md) explains how to get them.
 
 Copy `.env.example` to `.env` and pick one option.
 
@@ -159,6 +160,69 @@ The full tables, including why each patient dropped out, are in
 in [article_assets/confirmation_check.md](article_assets/confirmation_check.md). Both are generated
 by scripts in `scripts/`, listed under Development.
 
+### The published algorithm
+
+The definitions above are mine. The eMERGE type 2 diabetes algorithm was written by clinical
+researchers and checked against patient charts, so the **"Published algorithm" tab** runs it on the
+same patients. It has five ways to be a case, six requirements for a control, and leaves everyone
+else as "neither". Click a path to see its patients, and a patient to see the records behind the
+result.
+
+| Result | Patients | % of population |
+|---|---:|---:|
+| Case | 115 | 10.0% |
+| Control | 58 | 5.0% |
+| Neither | 980 | 85.0% |
+
+| Path | What it needs | Cases |
+|---|---|---:|
+| 1 | Type 2 code, and a type 2 medication started before insulin | 5 |
+| 2 | Type 2 code and a type 2 medication, no insulin | 33 |
+| 3 | Type 2 code and an abnormal lab, no diabetes medication | 19 |
+| 4 | Type 2 medication and an abnormal lab, no type 2 code | 0 |
+| 5 | Type 2 codes on two or more dates and insulin, no type 2 medication | 58 |
+
+| My definition | Patients | Also a published case |
+|---|---:|---:|
+| 1. Exact SNOMED 44054006 | 74 | 64 |
+| 2. Description mentions "type 2 diabetes" | 115 | 79 |
+| 3. Description mentions "diabet" | 474 | 115 |
+| 4. Any HbA1c at or above 6.5 | 41 | 40 |
+| 5. Definition 2 or definition 4 | 142 | 105 |
+| Coded cohort (diagnosis and all complications) | 169 | 115 |
+| Confirmed tier | 41 | 40 |
+| Probable tier | 128 | 75 |
+
+- **It found nobody new.** All 115 cases are in the coded cohort of 169, and it leaves out the other
+  54. The two use the same seven codes, so the overlap is close to automatic and doesn't validate
+  either one.
+- **Its largest group looks like a quirk of the synthetic data.** 51 of the 58 path 5 cases have no
+  type 2 diagnosis code. They have complication codes, plus insulin prescribed for prediabetes.
+- **Most cases depend on medications.** Every patient on a diabetes drug already has a type 2 code,
+  so medications add no new people. Without them, 75 of the 115 would no longer be cases.
+- **Medications help explain "ever" against "now".** 18 patients once had an HbA1c at or above 6.5
+  but are below it on their latest test, and all 18 were on a diabetes drug at that test. Of the 23
+  whose latest result is still high, 3 were. That's an association in simulated records.
+- **"Neither" isn't "no diabetes".** 620 patients miss being controls only because they never had a
+  glucose test.
+
+**This is a translation, not the original.** The rules are as published, but the original uses ICD-9
+codes and this data uses SNOMED, so the code mapping is mine. It was fixed before any cases were
+counted.
+
+- **One mapping matters most.** "Disorder of kidney due to diabetes" names no type. It counts as type
+  2 because ICD-9 groups "type II or unspecified type". Without it there would be 97 cases.
+- **Insulin is matched by name.** The published codes don't include RxNorm's current codes for the
+  insulins here.
+- **Where the published sources disagree, I follow the specification's pseudocode.** The other
+  readings are reported but not adopted. One would matter: if a drug started on the same date as
+  insulin counted as "before" it, there would be 124 cases.
+
+The published rules are in [docs/emerge_t2dm.md](docs/emerge_t2dm.md), with sources, and the mapping
+and every deviation are in [docs/emerge_mapping.md](docs/emerge_mapping.md). The full comparison is
+in [article_assets/part4_results.md](article_assets/part4_results.md). The code is in
+`backend/src/phenoctx/emerge.py`.
+
 ### Agents
 
 Each agent ran 10 times on the same question, using the same local model.
@@ -226,9 +290,20 @@ The full comparison is in [article_assets/comparison.md](article_assets/comparis
   inclusive one.
 - **Only the Ollama path has produced results.** The Anthropic path has been tested with fakes, and
   has not completed a real run.
-- **Definitions are simple.** Stop dates are ignored, confirmation means a repeat HbA1c only
-  (not HbA1c plus a glucose test on the same day, which diagnosis also allows), and medications
-  aren't considered.
+- **The builder's definitions are simple.** Stop dates are ignored, confirmation means a repeat HbA1c
+  only (not HbA1c plus a glucose test on the same day, which diagnosis also allows), and medications
+  aren't considered. Only the published algorithm uses medications.
+- **Nobody's true status is known.** There's no chart review here, so the comparison shows where the
+  published algorithm and my definitions differ, not which is right. The algorithm's published
+  accuracy comes from real records and doesn't carry over to this data or this translation.
+- **This data can't test the whole algorithm.** It has no type 1 diabetes, no fasting glucose, no
+  family history, and no record of who entered a diagnosis. So the type 1 exclusion removes nobody,
+  and the control group may be too large because family history couldn't be checked.
+- **Each diagnosis code is recorded once per patient.** Path 5 asks for type 2 codes on two dates, so
+  here it needs two different codes. One patient with a type 2 diagnosis and 13 high HbA1c results is
+  left out for that reason.
+- **The published code lists are from 2011.** Newer diabetes drugs aren't on them. No patient here is
+  on only a newer drug, but in current records it would matter.
 - **The case tiers are one fixed rule set.** The threshold is 6.5% and the code groups are fixed.
   Changing them means editing `CASE_TIERS`.
 - **The frontend has no automated tests.** It was checked in a browser.
@@ -239,6 +314,7 @@ The full comparison is in [article_assets/comparison.md](article_assets/comparis
 - Reviewer approval of definitions before they can be used.
 - Real EHR data, where messier records would test these judgments, including the confirmation rule.
 - Confirmation by a different test on the same day (HbA1c plus fasting glucose).
+- A clinician's review of the code mapping for the published algorithm.
 - More runs across stronger models, and more than one question.
 
 ## Development
@@ -259,6 +335,18 @@ cd backend
 uv run python ../scripts/confirmation_check.py   # article_assets/confirmation_check.md
 uv run python ../scripts/part3_results.py        # part3_results.md, testing_frequency_caveat.md
 ```
+
+The part 4 comparison needs the full CSVs, because it reports ages. The check on the article brief
+runs on either:
+
+```bash
+cd backend
+uv run python ../scripts/part4_results.py       # article_assets/part4_results.md
+uv run python ../scripts/check_part4_brief.py   # checks part4_article_brief.md, writes nothing
+```
+
+`scripts/emerge_data_check.py` wrote `article_assets/emerge_data_check.md`. It needs the whole
+original export, so it can't be run from this repo alone.
 
 Choices worth explaining are in [DECISIONS.md](DECISIONS.md), and surprises found along the way are
 in [NOTES.md](NOTES.md).

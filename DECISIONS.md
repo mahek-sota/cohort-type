@@ -486,3 +486,10 @@ that were real judgments:
   that insulin isn't a usual treatment for prediabetes. They need a citation before publishing.
 - **The brief leads with "stricter", not "agrees".** The overlap with the coded cohort is close to
   automatic, so presenting it as validation would mislead.
+
+## Part 4, step 8: README
+
+- **The translation caveats sit next to the results**, not only under Limitations, so nobody reads
+  115 as the original algorithm's answer.
+- **"Medications aren't considered" now applies to the builder only.** The published algorithm uses
+  them, but the presets and tiers are unchanged.
