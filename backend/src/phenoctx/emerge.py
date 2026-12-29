@@ -529,7 +529,7 @@ def _deciding_roles(status: Status, path_id: str | None) -> set[str]:
     return {role for role, needed in used.items() if needed}
 
 
-def _evaluate(patient_id: str, rows: list[EmergeEvidence]) -> EmergePatient:
+def evaluate_rows(patient_id: str, rows: list[EmergeEvidence]) -> EmergePatient:
     facts = _facts(rows)
     path = next(iter(matching_paths(facts)), None)
     failed = failed_controls(facts)
@@ -545,7 +545,7 @@ def _evaluate(patient_id: str, rows: list[EmergeEvidence]) -> EmergePatient:
     )
 
 
-def _rows_by_patient(
+def rows_by_patient(
     con: duckdb.DuckDBPyConnection, patient_id: str | None
 ) -> dict[str, list[EmergeEvidence]]:
     sets = set_of_code()
@@ -573,11 +573,87 @@ def _rows_by_patient(
 
 def evaluate_all(con: duckdb.DuckDBPyConnection) -> list[EmergePatient]:
     """Run the algorithm on every patient."""
-    rows = _rows_by_patient(con, None)
+    rows = rows_by_patient(con, None)
     ids = [row[0] for row in con.execute("SELECT Id FROM patients ORDER BY Id").fetchall()]
-    return [_evaluate(patient_id, rows.get(patient_id, [])) for patient_id in ids]
+    return [evaluate_rows(patient_id, rows.get(patient_id, [])) for patient_id in ids]
 
 
 def evaluate_patient(con: duckdb.DuckDBPyConnection, patient_id: str) -> EmergePatient:
     """Run the algorithm on one patient. The caller checks that the patient exists."""
-    return _evaluate(patient_id, _rows_by_patient(con, patient_id).get(patient_id, []))
+    return evaluate_rows(patient_id, rows_by_patient(con, patient_id).get(patient_id, []))
+
+
+# --- The summary the app shows ---
+
+
+class PathSummary(BaseModel):
+    id: str
+    text: str
+    count: int
+
+
+class CriterionSummary(BaseModel):
+    """`failed` counts the "neither" patients who don't meet it, `only` those failing just this."""
+
+    id: str
+    text: str
+    failed: int
+    only: int
+
+
+class PatientSummary(BaseModel):
+    id: str
+    status: Status
+    path: str | None
+    failed_controls: list[str]
+    has_type_2_code: bool
+    evidence_rows: int
+
+
+class EmergeResult(BaseModel):
+    population: int
+    counts: dict[Status, int]
+    paths: list[PathSummary]
+    criteria: list[CriterionSummary]
+    patients: list[PatientSummary]
+
+
+def summarize(con: duckdb.DuckDBPyConnection) -> EmergeResult:
+    """Run the algorithm on every patient and count the results."""
+    results = evaluate_all(con)
+    failed = [p.failed_controls for p in results if p.status == "neither"]
+    return EmergeResult(
+        population=len(results),
+        counts={
+            status: sum(p.status == status for p in results)
+            for status in ("case", "control", "neither")
+        },
+        paths=[
+            PathSummary(
+                id=path["id"],
+                text=path["text"],
+                count=sum(p.path == path["id"] for p in results),
+            )
+            for path in CASE_PATHS
+        ],
+        criteria=[
+            CriterionSummary(
+                id=rule["id"],
+                text=rule["text"],
+                failed=sum(rule["id"] in ids for ids in failed),
+                only=sum(ids == [rule["id"]] for ids in failed),
+            )
+            for rule in CONTROL_CRITERIA
+        ],
+        patients=[
+            PatientSummary(
+                id=p.id,
+                status=p.status,
+                path=p.path,
+                failed_controls=p.failed_controls,
+                has_type_2_code=p.facts.type_2_dates > 0,
+                evidence_rows=len(p.evidence),
+            )
+            for p in results
+        ],
+    )

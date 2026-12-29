@@ -5,8 +5,10 @@ from collections import Counter
 
 import duckdb
 import pytest
+from fastapi.testclient import TestClient
 
 from conftest import needs_full_csvs, tiny_db
+from phenoctx.api import app
 from phenoctx.db import DEFAULT_CSV_DIR, EXTRACT_DIR, connect
 from phenoctx.emerge import (
     CASE_LAB_CUTOFFS,
@@ -391,3 +393,23 @@ def test_one_patient_matches_the_full_run(
 @needs_full_csvs
 def test_extract_and_full_data_give_the_same_results() -> None:
     assert evaluate_all(connect(EXTRACT_DIR)) == evaluate_all(connect(DEFAULT_CSV_DIR))
+
+
+# --- API ---
+
+
+def test_api_emerge() -> None:
+    with TestClient(app) as client:
+        body = client.get("/emerge").json()
+        case = next(p for p in body["patients"] if p["path"] == "path_1")
+        detail = client.get(f"/emerge/patients/{case['id']}").json()
+        missing = client.get("/emerge/patients/nobody")
+
+    assert body["counts"] == {"case": 115, "control": 58, "neither": 980}
+    assert [p["count"] for p in body["paths"]] == [5, 33, 19, 0, 58]
+    glucose = next(c for c in body["criteria"] if c["id"] == "C2")
+    assert (glucose["failed"], glucose["only"]) == (621, 620)
+    assert (detail["status"], detail["path"]) == ("case", "path_1")
+    assert len(detail["evidence"]) == case["evidence_rows"]
+    assert {row["table"] for row in detail["evidence"]} == {"conditions", "medications"}
+    assert missing.status_code == 404

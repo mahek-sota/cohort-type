@@ -10,6 +10,7 @@ from pydantic import BaseModel, ValidationError
 
 from phenoctx.cohort import PRESETS, Evidence, Judgments, build_cohort, patient_evidence
 from phenoctx.db import REPO_ROOT, connect
+from phenoctx.emerge import EmergePatient, EmergeResult, evaluate_patient, summarize
 from phenoctx.tiers import TierEvidence, TierResult, build_tiers, patient_tier
 
 AGENT_RUNS_PATH = REPO_ROOT / "data" / "agent_runs.json"
@@ -116,6 +117,20 @@ def tier_evidence(patient_id: str, cursor: Cursor) -> TierEvidence:
     if cursor.execute("SELECT 1 FROM patients WHERE Id = ?", [patient_id]).fetchone() is None:
         raise HTTPException(status_code=404, detail=f"Unknown patient: {patient_id}")
     return patient_tier(cursor, patient_id)
+
+
+@app.get("/emerge")
+def emerge(cursor: Cursor) -> EmergeResult:
+    """Run the published eMERGE algorithm on every patient, using `phenoctx.emerge`."""
+    return summarize(cursor)
+
+
+@app.get("/emerge/patients/{patient_id}")
+def emerge_patient(patient_id: str, cursor: Cursor) -> EmergePatient:
+    """Return one patient's result and the rows that decided it."""
+    if cursor.execute("SELECT 1 FROM patients WHERE Id = ?", [patient_id]).fetchone() is None:
+        raise HTTPException(status_code=404, detail=f"Unknown patient: {patient_id}")
+    return evaluate_patient(cursor, patient_id)
 
 
 @app.get("/live/status")

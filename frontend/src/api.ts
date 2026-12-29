@@ -34,7 +34,7 @@ export interface Cohort {
 
 /** One source row that qualified a patient. `row` is the line number in `table`'s CSV. */
 export interface EvidenceRow {
-  table: "conditions" | "observations";
+  table: "conditions" | "observations" | "medications" | "devices" | "encounters";
   row: number;
   code: string;
   description: string;
@@ -127,6 +127,39 @@ export async function fetchTierEvidence(
   signal: AbortSignal,
 ): Promise<EvidenceRow[]> {
   const url = `/api/tiers/patients/${encodeURIComponent(patientId)}`;
+  const body = await readJson<{ evidence: EvidenceRow[] }>(await fetch(url, { signal }));
+  return body.evidence;
+}
+
+export type EmergeStatus = "case" | "control" | "neither";
+
+export interface EmergePatient {
+  id: string;
+  status: EmergeStatus;
+  path: string | null;
+  failed_controls: string[];
+  has_type_2_code: boolean;
+  evidence_rows: number;
+}
+
+export interface EmergeResult {
+  population: number;
+  counts: Record<EmergeStatus, number>;
+  paths: { id: string; text: string; count: number }[];
+  /** `failed` counts "neither" patients who don't meet it, `only` those failing just this one. */
+  criteria: { id: string; text: string; failed: number; only: number }[];
+  patients: EmergePatient[];
+}
+
+export async function fetchEmerge(signal: AbortSignal): Promise<EmergeResult> {
+  return readJson(await fetch("/api/emerge", { signal }));
+}
+
+export async function fetchEmergeEvidence(
+  patientId: string,
+  signal: AbortSignal,
+): Promise<EvidenceRow[]> {
+  const url = `/api/emerge/patients/${encodeURIComponent(patientId)}`;
   const body = await readJson<{ evidence: EvidenceRow[] }>(await fetch(url, { signal }));
   return body.evidence;
 }

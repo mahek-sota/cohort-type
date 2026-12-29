@@ -1,9 +1,51 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { EvidenceRow } from "./api";
 
+// One draw can have both glucose tests, so the name says which is which.
+const LAB_NAMES: Record<string, string> = {
+  "4548-4": "HbA1c result",
+  "2339-0": "Glucose result, blood",
+  "2345-7": "Glucose result, serum or plasma",
+};
+
 function plainName(row: EvidenceRow): string {
-  return row.table === "observations" ? "HbA1c result" : row.description.replace(/ \(.*\)$/, "");
+  if (row.table === "observations") {
+    return LAB_NAMES[row.code] ?? row.description;
+  }
+  return row.description.replace(/ \((?:disorder|finding|procedure|physical object)\)$/, "");
+}
+
+// With `condense`, this many rows of each code are shown until the reader asks for the rest.
+const SHOWN_PER_CODE = 2;
+
+interface Item {
+  row: EvidenceRow;
+  /** Set on the last row shown for a code that has more. */
+  more: { code: string; count: number; last: string } | null;
+}
+
+/** Rows arrive in date order, so the ones kept are each code's earliest. */
+function condensed(rows: EvidenceRow[], expanded: Set<string>): Item[] {
+  const byCode = new Map<string, EvidenceRow[]>();
+  for (const row of rows) {
+    byCode.set(row.code, [...(byCode.get(row.code) ?? []), row]);
+  }
+  return rows.flatMap((row) => {
+    const same = byCode.get(row.code)!;
+    const position = same.indexOf(row);
+    if (expanded.has(row.code) || same.length <= SHOWN_PER_CODE + 1) {
+      return [{ row, more: null }];
+    }
+    if (position >= SHOWN_PER_CODE) {
+      return [];
+    }
+    const more =
+      position === SHOWN_PER_CODE - 1
+        ? { code: row.code, count: same.length - SHOWN_PER_CODE, last: same[same.length - 1].date }
+        : null;
+    return [{ row, more }];
+  });
 }
 
 interface Props {
@@ -15,6 +57,8 @@ interface Props {
   lead: string;
   emptyMessage: string;
   onClose: () => void;
+  /** Fold repeats of the same code, for records with hundreds of rows. */
+  condense?: boolean;
   children?: ReactNode;
 }
 
@@ -31,11 +75,13 @@ export default function EvidencePanel({
   lead,
   emptyMessage,
   onClose,
+  condense = false,
   children,
 }: Props) {
   const panel = useRef<HTMLElement>(null);
   const scrolledTo = useRef<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const key = JSON.stringify([patientId, requestKey]);
   // The caller passes a new function each render, so only the key decides when to refetch.
   const loader = useRef(load);
@@ -43,6 +89,7 @@ export default function EvidencePanel({
 
   useEffect(() => {
     const controller = new AbortController();
+    setExpanded(new Set());
     loader.current(controller.signal)
       .then((rows) => setLoaded({ key, rows, error: null }))
       .catch((error: Error) => {
@@ -55,6 +102,10 @@ export default function EvidencePanel({
 
   // Results for an earlier patient or definition must not appear under the current one.
   const current = loaded?.key === key ? loaded : null;
+  const items = useMemo(() => {
+    const rows = current?.rows ?? [];
+    return condense ? condensed(rows, expanded) : rows.map((row) => ({ row, more: null }));
+  }, [current, condense, expanded]);
 
   // Scroll once the rows are in, since the page may be too short before that. Changing the
   // definition keeps the same patient, so it shouldn't move the page.
@@ -107,7 +158,7 @@ export default function EvidencePanel({
       )}
       {current?.rows && current.rows.length > 0 && (
         <ol className="mt-6 space-y-5 border-l-2 border-line pl-5">
-          {current.rows.map((row) => (
+          {items.map(({ row, more }) => (
             <li key={`${row.table}-${row.row}`} className="relative text-sm">
               <span
                 aria-hidden="true"
@@ -121,13 +172,22 @@ export default function EvidencePanel({
                 {row.value && (
                   <span className="shrink-0 font-serif text-lg font-semibold tabular-nums">
                     {row.value}
-                    {row.units}
+                    {row.units === "%" ? "%" : ` ${row.units}`}
                   </span>
                 )}
               </div>
               <p className="mt-0.5 font-mono text-xs text-ink-faint">
                 {row.table}.csv line {row.row}
               </p>
+              {more && (
+                <button
+                  type="button"
+                  onClick={() => setExpanded(new Set([...expanded, more.code]))}
+                  className="mt-1.5 text-xs font-medium text-accent underline underline-offset-2"
+                >
+                  Show {more.count} more like this, up to {more.last}
+                </button>
+              )}
             </li>
           ))}
         </ol>

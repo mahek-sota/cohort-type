@@ -443,3 +443,33 @@ that were real judgments:
 - **Family history is a fact that is always 0.** The rule stays in place and tested, rather than
   being left out because the data can't trigger it.
 - **The extract and the evaluator share one visit query**, so they can't drift apart.
+
+## Part 4, step 5: The comparison
+
+- **Every count comes from the app's code, and the main findings have asserts.** If the data or
+  rules change, `scripts/part4_results.py` fails instead of printing an outdated sentence.
+- **"Only because of a medication" is answered two ways:** patients with no type 2 code who are found
+  through a drug (0), and cases that stop being cases when every prescription is removed (75). Giving
+  only one would mislead.
+- **"On a diabetes medication now" means at the latest HbA1c test.** Some patients have died, and
+  their open prescriptions have no stop date, so "open today" would be a weaker definition. It counts
+  liraglutide too, although the algorithm doesn't.
+- **Patients whose latest result is still high are reported alongside the 18.** Without them, "18 of
+  18 were treated" has nothing to compare against.
+- **Alternative readings are reported, not adopted.** They reuse the evaluator with changed input
+  rows. The headline stays at 115.
+- **The script needs the full CSVs**, because ages need birth dates.
+
+## Part 4, step 6: The "Published algorithm" tab
+
+- **It follows the Case tiers layout:** three counts, the rules behind the selected one, a patient
+  list and the shared evidence panel. The rules work as filters, for case paths and for the control
+  requirements that "neither" patients fail.
+- **Repeats of the same code are folded in this tab only.** The panel shows each code's first two
+  rows and a link for the rest, and the total still counts them all. The first rows are the ones the
+  date rules use. The other tabs show every row, as before.
+- **"Neither" patients list the requirements they fail.** Many have no record to show, because what's
+  missing decided it, and the panel says so.
+- **The 54 coded patients who aren't cases are labelled** "Has a type 2 code, but fits no case path".
+- **Path 4 and family history stay on screen with 0 patients.** Hiding them would hide what this data
+  can't test.

@@ -119,3 +119,27 @@ Figures come from `scripts/emerge_data_check.py`.
 - **54 patients with a type 2 code aren't cases.** 34 have no diabetes medication on the lists and no
   abnormal lab. 11 are on insulin alone with codes on only one date. 9 have both drugs, but the type
   2 drug didn't come first.
+
+## Part 4, step 5: The comparison
+
+Figures come from `scripts/part4_results.py`.
+
+- **The algorithm found nobody my coded cohort didn't.** All 115 cases are in the 169. The shared
+  codes make that nearly automatic. The difference is the 54 it leaves out.
+- **It matches 40 of my 41 confirmed patients and 75 of my 128 probable ones.** The one confirmed
+  patient it leaves out takes insulin and has type 2 codes on only one date.
+- **51 of the 58 path 5 cases have no diabetes diagnosis code.** They have complication codes and
+  insulin prescribed for prediabetes. 33 of the 58 never had an HbA1c of 4.0% or more.
+- **Medications find no new people, but 75 of the 115 cases depend on them.** Every patient on a
+  diabetes drug already has a type 2 code.
+- **All 18 patients whose HbA1c came down were on a diabetes drug at the time.** Of the 23 still
+  high, only 3 were.
+- **The nine whose type 2 drug wasn't first all got both drugs on the same date.** Counting that as
+  "before" would add 9 cases. Dropping the kidney code would remove 18, all from path 5.
+- **The > 200 or >= 200 question didn't matter.** The one patient at 200 isn't a case either way.
+
+## Part 4, step 6: The tab
+
+- **One patient's result rests on 641 rows.** Weekly prescriptions and labs for years. Folded, it's 16.
+- **Glucose is often recorded twice for one draw**, as blood and as serum or plasma, with the same
+  value. The panel names the specimen so they don't look like duplicates.

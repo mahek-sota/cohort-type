@@ -15,11 +15,12 @@ import DefinitionBuilder from "./DefinitionBuilder";
 import { draftFromJudgments, judgmentsFromDraft, matchingPreset, type Draft } from "./definition";
 import EvidencePanel from "./EvidencePanel";
 import PatientList from "./PatientList";
+import PublishedAlgorithm from "./PublishedAlgorithm";
 
 // Long enough to skip intermediate slider values, short enough to feel live.
 const COUNT_DELAY_MS = 80;
 
-type Tab = "build" | "patients" | "tiers" | "agents";
+type Tab = "build" | "patients" | "tiers" | "published" | "agents";
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("build");
@@ -94,6 +95,7 @@ export default function App() {
     { id: "build", label: "Definition" },
     { id: "patients", label: validCohort ? `Patients (${validCohort.count})` : "Patients" },
     { id: "tiers", label: "Case tiers" },
+    { id: "published", label: "Published algorithm" },
     { id: "agents", label: "What AI assumed" },
   ];
 
@@ -267,6 +269,8 @@ export default function App() {
         )}
 
         {tab === "tiers" && <CaseTiers />}
+
+        {tab === "published" && <PublishedAlgorithm />}
 
         {tab === "agents" && <AgentComparison onOpenInBuilder={openInBuilder} />}
       </main>
