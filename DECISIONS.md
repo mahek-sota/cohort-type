@@ -473,3 +473,16 @@ that were real judgments:
 - **The 54 coded patients who aren't cases are labelled** "Has a type 2 code, but fits no case path".
 - **Path 4 and family history stay on screen with 0 patients.** Hiding them would hide what this data
   can't test.
+
+## Part 4, step 7: Article brief
+
+- **The brief is hand-written, and `scripts/check_part4_brief.py` checks it.** Each claim is paired
+  with the exact text that supports it. The script also fails on any number it wasn't told about, so
+  a new figure can't be added unchecked. It checks numbers, not whether the wording around them is
+  fair.
+- **Patient examples are checked against the app's own results**, because no generated file lists
+  them.
+- **Two clinical statements are marked as unsourced:** that an HbA1c below 4.0% is unusually low, and
+  that insulin isn't a usual treatment for prediabetes. They need a citation before publishing.
+- **The brief leads with "stricter", not "agrees".** The overlap with the coded cohort is close to
+  automatic, so presenting it as validation would mislead.

@@ -143,3 +143,12 @@ Figures come from `scripts/part4_results.py`.
 - **One patient's result rests on 641 rows.** Weekly prescriptions and labs for years. Folded, it's 16.
 - **Glucose is often recorded twice for one draw**, as blood and as serum or plasma, with the same
   value. The panel names the specimen so they don't look like duplicates.
+
+## Part 4, step 7: Article brief
+
+- **The algorithm leaves out a patient with 13 high HbA1c results and a type 2 diagnosis code.**
+  `a0f6ff` started insulin, which rules out the path for a code plus an abnormal lab. The insulin
+  path needs type 2 codes on two dates, and this data records each code once. Without the insulin,
+  they would be a case.
+- **Two counts match by coincidence.** The "type 2 diabetes" text preset and the algorithm both find
+  115 patients but share 79, and there are 58 controls and 58 path 5 cases.
