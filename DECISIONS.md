@@ -370,3 +370,16 @@ Non-obvious choices, recorded in the step where they were made.
   and each frame lasts as long as it was on screen, so the 1.5-second holds are real.
 - **Playwright is pinned to 1.64.1.** That version matches the installed Chromium build, which
   avoids a browser download. It's the same version `record_gif.py` resolved to.
+
+## Part 4, step 1: Reading the published algorithm
+
+- **The PheKB specification is the reference version.** It's the only source with pseudocode for
+  every path, the insulin codes and the supply codes. The two papers are used to confirm it and to
+  show where the wording differs.
+- **PheKB was read through Internet Archive copies.** The live site's certificate couldn't be
+  verified, and I didn't switch the check off. The specification PDF is identical in the 2013 and
+  2026 snapshots.
+- **Ambiguities are listed with proposals, not settled.** `docs/emerge_t2dm.md` section 6 has ten.
+  Step 3 decides them, before any case counts exist, so the results can't influence the choice.
+- **A newer PheKB algorithm isn't used for rules.** It's a modified 2025 version with different
+  thresholds. It's noted only because it publishes SNOMED codes for the same conditions.

@@ -63,3 +63,17 @@ Figures come from `scripts/confirmation_check.py` unless stated otherwise.
 - **One dropout has an HbA1c of 3.9%.** Patient `92edad` has 77 tests, and the most recent is
   3.9%, below the usual physiological floor of about 4%. It's left as it is, like the pre-1980
   results.
+
+## Part 4, step 1: Reading the published algorithm
+
+- **The specification disagrees with itself.** Its definitions say random glucose > 200 for a case,
+  and its pseudocode says >= 200. Kho et al. use > 125 for fasting glucose where the specification
+  uses >= 125.
+- **A high HbA1c alone never makes a case.** Every path needs a type 2 code or a type 2 medication,
+  so a lab-only definition like the HbA1c preset has no equivalent.
+- **Starting insulin first blocks a patient completely.** With a type 2 code and both kinds of drug,
+  the type 2 drug must come strictly first. Otherwise no path matches, whatever the labs show.
+- **The published version doesn't ask for repeat labs either.** One abnormal result is enough. The
+  redundancy comes from needing two kinds of evidence, not two tests.
+- **Prescribed drugs newer than 2011 don't count.** The validated list has no SGLT2 inhibitors and
+  only one GLP-1 drug.
