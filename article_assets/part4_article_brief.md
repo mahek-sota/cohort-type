@@ -33,11 +33,12 @@ same 1,153 synthetic patients.
    below it on their latest test. All 18 were on a diabetes drug at that test. Of the 23 still high,
    only 3 were. *(part4_results.md)*
 
-**A patient to tell it through:** `a0f6ff` has a type 2 diagnosis code, 13 HbA1c results at or above
-6.5% and an insulin prescription, and is confirmed in my tiers. The algorithm says neither. Insulin
+**A patient to tell it through:** `a0f6ff` has a type 2 diagnosis code and 13 HbA1c results at or
+above 6.5%, and is confirmed in my tiers. The algorithm says neither, because of **one dose of
+insulin** given during a hospital procedure in 2024. The published rule counts any insulin order. That
 rules out the path for a code plus an abnormal lab, and the insulin path needs type 2 codes on two
-dates. This data records each code once per patient. Without the insulin, they would be a case.
-*(the app, Published algorithm tab)*
+dates, while this data records each code once. Without that dose, they would be a case.
+*(the app, Published algorithm tab, and part4_results.md)*
 
 ## Key numbers
 
@@ -65,6 +66,7 @@ dates. This data records each code once per patient. Without the insulin, they w
 | Latest HbA1c still high: on a drug at that test | 3 of 23 | part4_results.md |
 | Cases if the kidney code isn't counted as type 2 | 97 (18 fewer) | part4_results.md |
 | Cases if a same-date drug counts as "before" insulin | 124 (9 more) | part4_results.md |
+| Cases if single hospital doses of insulin are ignored | 116 (1 more) | part4_results.md |
 | Cases with glucose > 200 instead of >= 200 | 115 (no change) | part4_results.md |
 | Patients on insulin prescribed for prediabetes | 61 of 81 on premixed insulin | emerge_data_check.md |
 | Glucose meter / any diabetes drug | 440 / 116 patients | emerge_data_check.md |
@@ -126,20 +128,23 @@ Say early that this is **a translation of the algorithm**, not the algorithm its
 - Don't say medications "added nothing". They added no new people, but 75 cases rest on them.
 - Don't say the 9 left-out patients with both drugs took insulin "first". The two drugs started on
   the same date.
+- Don't say `a0f6ff` "started insulin" or was treated with it. It was a single dose.
 - Don't mix the tab's control counts with `part4_results.md`. The tab counts only "neither" patients,
   and the file counts everyone.
 - Patients are synthetic. Short ids like `a0f6ff` are fine to show.
 
 ## What to screenshot
 
-All from the **Published algorithm** tab, after `make dev`:
+These are already captured in `article_assets/part4_screens/`, numbered as below, with captions and
+alt text in its `README.md`. All come from the **Published algorithm** tab, after `make dev`:
 
 1. **The overview.** Case selected, no patient open: the 115 / 58 / 980 cards and the five paths.
    This is the lead image.
 2. **A path 5 case.** Select Path 5, then patient `4f2248`: three complication codes, insulin, and no
    diagnosis code. The panel doesn't show why insulin was prescribed, so say so in the caption.
 3. **The patient it misses.** Select Neither, then C4, then patient `a0f6ff`. The list is in
-   id order, so page through it. The HbA1c results are folded, so click "Show more" under them.
+   id order, so page through it. The HbA1c results are folded, so click "Show more" under them. Say in the
+   caption that the 2024 insulin was a single dose, because the panel doesn't show that.
 4. **Date order.** Select Path 1, then patient `539bfb`: metformin in 2018, insulin in 2020.
 5. **The missing glucose test.** Select Neither, then C2, and open any patient with 0 records. The
    panel says the result comes from what's missing.
@@ -150,6 +155,7 @@ All from the **Published algorithm** tab, after `make dev`:
 cd backend
 uv run python ../scripts/part4_results.py       # part4_results.md
 uv run python ../scripts/check_part4_brief.py   # checks this brief
+uv run ../scripts/capture_part4_screens.py      # part4_screens/, with the app running
 ```
 
 `part4_results.py` needs the full CSVs. `emerge_data_check.md` needs the original export, as

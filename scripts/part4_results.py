@@ -36,6 +36,7 @@ from phenoctx.tiers import build_tiers  # noqa: E402
 OUT = REPO_ROOT / "article_assets" / "part4_results.md"
 DIAGNOSIS = "44054006"
 KIDNEY = "127013003"
+ONE_TIME_INSULIN = "311034"  # Regular insulin. In this data, always a single hospital dose.
 PREDIABETES = "714628002"
 CODED = Judgments(
     evidence="codes",
@@ -156,6 +157,17 @@ def main() -> None:
             return with_roles(row, list({*row.roles, "case_abnormal_lab"}))
         return row
 
+    # Every regular insulin order starts and stops at the same moment, during a hospital admission.
+    one_time = ids(
+        "SELECT m.PATIENT FROM medications m JOIN encounters e ON e.Id = m.ENCOUNTER "
+        "WHERE m.CODE = ? AND m.START = m.STOP AND e.DESCRIPTION LIKE 'Hospital admission%'",
+        ONE_TIME_INSULIN,
+    )
+    assert one_time == ids("SELECT PATIENT FROM medications WHERE CODE = ?", ONE_TIME_INSULIN)
+    no_one_time = cases_in(variant(lambda row: None if row.code == ONE_TIME_INSULIN else row))
+    (one_time_miss,) = no_one_time - cases
+    assert cases <= no_one_time and one_time_miss in tiers["confirmed"]
+
     no_kidney = cases_in(variant(without_kidney))
     strict_glucose = cases_in(variant(above_200))
     fasting = cases_in(variant(all_fasting))
@@ -189,6 +201,7 @@ def main() -> None:
         ["Random glucose > 200 instead of >= 200", change(strict_glucose)],
         ["Every glucose test treated as fasting (>= 125)", change(fasting)],
         ["Kidney disorder code (no type stated) not counted as type 2", change(no_kidney)],
+        ["Single hospital doses of insulin ignored", change(no_one_time)],
         ["A type 2 drug on the same date as insulin counts as before it", change(cases | same_day)],
         [
             "Kho et al.'s sentence read alone: a type 2 code plus an abnormal lab or type 2 drug, "
@@ -469,6 +482,11 @@ then.
 
 - The kidney code is my most debatable mapping. Without it, path 5 loses
   {kidney_paths["path_5"]} cases and the other paths lose none.
+- {len(one_time)} patients got regular insulin as a single dose during a hospital admission. The
+  published rule counts any insulin order, so I count it too. For one of them, `{
+        one_time_miss[:6]
+    }`,
+  that dose is the only reason they aren't a case.
 - All {len(same_day)} patients with a type 2 code whose type 2 drug wasn't strictly first got both
   drugs on the **same date**. None had insulin first.
 

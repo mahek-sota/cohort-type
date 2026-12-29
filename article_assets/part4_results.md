@@ -137,11 +137,15 @@ then.
 | Random glucose > 200 instead of >= 200 | 115 (+0, -0) |
 | Every glucose test treated as fasting (>= 125) | 115 (+0, -0) |
 | Kidney disorder code (no type stated) not counted as type 2 | 97 (+0, -18) |
+| Single hospital doses of insulin ignored | 116 (+1, -0) |
 | A type 2 drug on the same date as insulin counts as before it | 124 (+9, -0) |
 | Kho et al.'s sentence read alone: a type 2 code plus an abnormal lab or type 2 drug, added to the paths | 125 (+10, -0) |
 
 - The kidney code is my most debatable mapping. Without it, path 5 loses
   18 cases and the other paths lose none.
+- 6 patients got regular insulin as a single dose during a hospital admission. The
+  published rule counts any insulin order, so I count it too. For one of them, `a0f6ff`,
+  that dose is the only reason they aren't a case.
 - All 9 patients with a type 2 code whose type 2 drug wasn't strictly first got both
   drugs on the **same date**. None had insulin first.
 

@@ -493,3 +493,8 @@ that were real judgments:
   115 as the original algorithm's answer.
 - **"Medications aren't considered" now applies to the builder only.** The published algorithm uses
   them, but the presets and tiers are unchanged.
+
+## Part 4: Screenshots
+
+- **They're captured by a script that reuses part 3's helpers.** It checks what's on screen before
+  each shot and saves nothing if any check fails.

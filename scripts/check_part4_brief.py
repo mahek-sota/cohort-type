@@ -100,15 +100,26 @@ CLAIMS: list[tuple[str, str, list[str]]] = [
     ("All 18 were on a diabetes drug at that test.", RESULTS, [ALL_18]),
     ("Of the 23 still high, only 3 were.", RESULTS, [STILL_HIGH]),
     (
-        "`a0f6ff` has a type 2 diagnosis code, 13 HbA1c results at or above 6.5% and an insulin "
-        "prescription, and is confirmed in my tiers. The algorithm says neither.",
+        "`a0f6ff` has a type 2 diagnosis code and 13 HbA1c results at or above 6.5%, and is "
+        "confirmed in my tiers. The algorithm says neither, because of one dose of insulin "
+        "given during a hospital procedure in 2024.",
         "app",
         [
             "a0f6ff is neither: codes 44054006, 13 HbA1c results >= 6.5%, insulin from 2024",
             "a0f6ff without medications is path_3",
         ],
     ),
+    (
+        "Without that dose, they would be a case.",
+        RESULTS,
+        ["For one of them, `a0f6ff`, that dose is the only reason they aren't a case."],
+    ),
     # Key numbers
+    (
+        "| Cases if single hospital doses of insulin are ignored | 116 (1 more) |",
+        RESULTS,
+        ["| Single hospital doses of insulin ignored | 116 (+1, -0) |"],
+    ),
     ("| Population | 1,153 synthetic patients |", RESULTS, [POPULATION]),
     ("| Case / control / neither | 115 / 58 / 980 |", RESULTS, [CASES, CONTROLS, NEITHER]),
     ("| Paths 1 / 2 / 3 / 4 / 5 | 5 / 33 / 19 / 0 / 58 |", RESULTS, PATHS),
@@ -287,6 +298,7 @@ NOT_RESULTS = [
     r"brief: part 4",
     r"Parts 1 to 3",
     r"\bPart 4\b",
+    r"`article_assets/part4_screens/`",
     r"[Tt]ype [12]\b",
     r"\bICD-9\b",
     r"\bHbA1c\b",
@@ -294,7 +306,8 @@ NOT_RESULTS = [
     r"\b[Pp]ath \d",
     r"below 4\.0% is unusually low",  # listed in the brief as unsourced
     r"I used the 2011 one",
-    r"Short ids like `a0f6ff`",
+    r"`a0f6ff`",
+    r"the 2024 insulin was a single dose",
 ]
 # Numbers a claim may use without support, because they're part of a rule or a label.
 LABELS = [

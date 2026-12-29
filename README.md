@@ -301,7 +301,7 @@ The full comparison is in [article_assets/comparison.md](article_assets/comparis
   and the control group may be too large because family history couldn't be checked.
 - **Each diagnosis code is recorded once per patient.** Path 5 asks for type 2 codes on two dates, so
   here it needs two different codes. One patient with a type 2 diagnosis and 13 high HbA1c results is
-  left out for that reason.
+  left out because a single dose of insulin in hospital put them on that path.
 - **The published code lists are from 2011.** Newer diabetes drugs aren't on them. No patient here is
   on only a newer drug, but in current records it would matter.
 - **The case tiers are one fixed rule set.** The threshold is 6.5% and the code groups are fixed.
@@ -343,6 +343,7 @@ runs on either:
 cd backend
 uv run python ../scripts/part4_results.py       # article_assets/part4_results.md
 uv run python ../scripts/check_part4_brief.py   # checks part4_article_brief.md, writes nothing
+uv run ../scripts/capture_part4_screens.py      # part4_screens/, with the app running
 ```
 
 `scripts/emerge_data_check.py` wrote `article_assets/emerge_data_check.md`. It needs the whole
