@@ -2,12 +2,15 @@
 
 **To run the app you need nothing from this page.** It uses `extract/`, which is committed.
 
-`extract/` holds only the rows the app reads: patient ids, the eight diabetes-related condition
-codes, and the HbA1c results, about 11,000 of 900,000 rows. Each row keeps its line number in the
+`extract/` holds only the rows the app reads, about 37,000 of 1.04 million: patient ids, diabetes and
+related conditions, HbA1c and glucose results, diabetes medications, glucose meters, and each
+patient's first two in-person visit dates. Each row keeps its line number in the
 full CSV, so evidence points at the source file. `make extract` rebuilds it.
 
 The full CSVs are needed for `make agents`, and the app uses them when present. They go in
-`synthea/csv/`, which is gitignored: `patients.csv`, `conditions.csv`, and `observations.csv`.
+`synthea/csv/`, which is gitignored: `patients.csv`, `conditions.csv`, `observations.csv`,
+`medications.csv`, `encounters.csv`, and `devices.csv`. If any of the six is missing, the app falls
+back to the extract.
 `make data-check` confirms they are the canonical population.
 
 ## Canonical population
@@ -25,7 +28,7 @@ build `d9d07a6` for Mississippi with 1,000 requested patients and 1,153 generate
 with millisecond precision, while `-r` accepts only a date. Passing the recorded seed with
 `-r 20260918 -e 20260918` gave 1,137 patients, not 1,153.
 
-To set up from the canonical files, copy the three CSVs into `synthea/csv/` and run
+To set up from the canonical files, copy the six CSVs into `synthea/csv/` and run
 `make data-check`.
 
 ## Regenerating a similar population
@@ -37,7 +40,7 @@ This is deterministic in the tested case, but it is a **different population** a
 ```bash
 java -jar synthea-with-dependencies.jar -p 1000 -s 42 -r 20260918 -e 20260918 \
     --exporter.csv.export true --exporter.fhir.export false Mississippi
-cp output/csv/{patients,conditions,observations}.csv data/synthea/csv/
+cp output/csv/{patients,conditions,observations,medications,encounters,devices}.csv data/synthea/csv/
 ```
 
 Two runs of this command produced the same counts:

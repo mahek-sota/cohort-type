@@ -453,13 +453,18 @@ def comparison_markdown(results: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+# The tables the saved comparison ran on. The naive agent's prompt describes every loaded table, so
+# adding one would make new runs incomparable with the saved ones.
+AGENT_TABLES = ("patients", "conditions", "observations")
+
+
 def open_read_only() -> duckdb.DuckDBPyConnection:
     """Load the full data, then block file access so model SQL reaches only these tables.
 
     This never falls back to the extract. It holds only diabetes rows, so an agent exploring it
     would be handed the answer's shape, which would rig the comparison.
     """
-    con = connect(DEFAULT_CSV_DIR)
+    con = connect(DEFAULT_CSV_DIR, AGENT_TABLES)
     con.execute("SET enable_external_access = false")
     con.execute("SET lock_configuration = true")
     return con

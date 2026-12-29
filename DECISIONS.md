@@ -383,3 +383,45 @@ Non-obvious choices, recorded in the step where they were made.
   Step 3 decides them, before any case counts exist, so the results can't influence the choice.
 - **A newer PheKB algorithm isn't used for rules.** It's a modified 2025 version with different
   thresholds. It's noted only because it publishes SNOMED codes for the same conditions.
+
+## Part 4, step 2: Medications
+
+- **`medications.csv` comes from the original export, checked three ways.** The export's other three
+  files match the pinned hashes and its run id matches the metadata. Every medication row belongs to
+  a pinned patient, and to an encounter for that patient in the same export.
+- **The agents still get three tables.** The naive agent's prompt describes every loaded table, so
+  loading medications would change its prompt and make new runs incomparable with the saved ones.
+  `AGENT_TABLES` fixes the list, and a test checks it.
+- **The extract keeps all four diabetes drugs, not just those on the published list.** Liraglutide
+  isn't on the 2011 list, but step 5 needs it to say who is on any diabetes medication. The reason
+  columns are kept because they show why a drug was prescribed.
+- **Glucose rows aren't in the extract yet.** Nothing reads them until step 4. Step 3's mapping
+  decides which lab and condition rows to add.
+- **The data check needs the whole export.** It looks at encounters, devices and supplies, which the
+  project doesn't copy, so it takes an `--export` path and stops if the pinned hashes don't match.
+- **The glucose cut-off was proposed before anyone saw the values.** Step 1 proposed >= 200. This
+  check then found glucose stops at exactly 200, so that choice can matter for one patient. The
+  proposal stays, and the results will report both readings.
+
+## Part 4, step 3: Translation
+
+`docs/emerge_mapping.md` has every mapping, its rationale and the numbered deviations. The choices
+that were real judgments:
+
+- **All ten ambiguities follow the step 1 proposals**, and the mapping was fixed before anything was
+  counted.
+- **Complication codes count as type 2 diagnoses.** The published 250.x0 and 250.x2 include the
+  complication categories, so using only 44054006 would tighten the rule.
+- **The kidney code with no diabetes type counts as type 2.** ICD-9-CM defines those fifth digits as
+  "type II or unspecified type". It's the most debatable mapping, so the results should show how many
+  cases depend on it.
+- **Insulin is matched by name.** The published insulin codes don't include RxNorm's current
+  ingredients for the insulins here. A literal code match would find no insulin users at all.
+- **Test strips and lancets aren't mapped, and `supplies.csv` wasn't added.** Neither is on the
+  published list. Every patient with them also has a meter, so it changes nobody's result.
+- **Screening procedures aren't used for V77.1.** They're prenatal urine tests stored as procedures.
+  Swapping a procedure in for a diagnosis code would be my rule, not theirs.
+- **Two encounter types are removed from the visit classes.** 932 telemedicine consultations are
+  classed "ambulatory", and 148 death certifications "wellness".
+- **The extract keeps each patient's first two visit dates, not every visit.** The rule needs only
+  two, and all 60,218 qualifying visits would add several MB.

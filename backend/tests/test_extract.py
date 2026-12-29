@@ -8,7 +8,7 @@ import pytest
 
 from conftest import needs_full_csvs
 from phenoctx.cohort import PRESETS, Judgments, build_cohort, patient_evidence
-from phenoctx.db import DEFAULT_CSV_DIR, EXTRACT_DIR, connect
+from phenoctx.db import DEFAULT_CSV_DIR, EXTRACT_DIR, TYPED_COLUMNS, connect
 from phenoctx.extract import build_extract
 
 
@@ -48,11 +48,18 @@ def test_extract_reproduces_the_published_counts(
 def test_extract_holds_only_what_the_app_reads(extract: duckdb.DuckDBPyConnection) -> None:
     tables = {
         table: extract.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-        for table in ("patients", "conditions", "observations")
+        for table in TYPED_COLUMNS
     }
     columns = [row[0] for row in extract.execute("DESCRIBE patients").fetchall()]
 
-    assert tables == {"patients": 1153, "conditions": 822, "observations": 8804}
+    assert tables == {
+        "patients": 1153,
+        "conditions": 1024,
+        "observations": 25551,
+        "medications": 6586,
+        "devices": 440,
+        "encounters": 2305,
+    }
     assert columns == ["Id", "source_line"]
 
 
@@ -63,7 +70,7 @@ def test_connect_falls_back_to_the_extract_without_full_csvs(
 
     con = connect()
 
-    assert con.execute("SELECT count(*) FROM conditions").fetchone()[0] == 822
+    assert con.execute("SELECT count(*) FROM conditions").fetchone()[0] == 1024
 
 
 def test_an_explicit_folder_never_falls_back(tmp_path: Path) -> None:
@@ -105,7 +112,20 @@ def test_committed_extract_is_what_the_builder_produces(
 ) -> None:
     build_extract(full, tmp_path)
 
-    for table in ("patients", "conditions", "observations"):
+    for table in TYPED_COLUMNS:
         assert (tmp_path / f"{table}.csv").read_bytes() == (
             EXTRACT_DIR / f"{table}.csv"
         ).read_bytes()
+
+
+@needs_full_csvs
+@pytest.mark.parametrize("table", [t for t in TYPED_COLUMNS if t != "patients"])
+def test_every_extract_row_matches_its_line_in_the_full_data(
+    extract: duckdb.DuckDBPyConnection, full: duckdb.DuckDBPyConnection, table: str
+) -> None:
+    columns = ", ".join(row[0] for row in extract.execute(f"DESCRIBE {table}").fetchall())
+    rows = extract.execute(f"SELECT {columns} FROM {table} ORDER BY source_line").fetchall()
+    lines = extract.execute(f"SELECT list(source_line) FROM {table}").fetchone()[0]
+    query = f"SELECT {columns} FROM {table} WHERE list_contains(?, source_line)"
+
+    assert rows == full.execute(f"{query} ORDER BY source_line", [lines]).fetchall()

@@ -77,3 +77,32 @@ Figures come from `scripts/confirmation_check.py` unless stated otherwise.
   redundancy comes from needing two kinds of evidence, not two tests.
 - **Prescribed drugs newer than 2011 don't count.** The validated list has no SGLT2 inhibitors and
   only one GLP-1 drug.
+
+## Part 4, step 2: Data check
+
+Figures come from `scripts/emerge_data_check.py`.
+
+- **Most patients on premixed insulin have it for prediabetes.** 61 of 81, by the recorded reason.
+  It's the most common diabetes drug here, ahead of metformin (47 patients).
+- **Glucose stops at exactly 200.** No result is above it and one patient has two results at it. A
+  "> 200" rule can never match, and ">= 200" can match one patient at most.
+- **There is no fasting glucose at all**, and no type 1 diabetes. The type 1 exclusion can't remove
+  anyone, so only constructed data can test it.
+- **Each diagnosis code appears once per patient.** Two dates with a type 2 code are possible only
+  when a patient has two different codes, such as the diagnosis and a complication.
+- **440 patients have a glucose meter, but only 116 have a diabetes drug.** Supplies are recorded far
+  more widely than treatment, so they could rule out many controls.
+- **Only 532 of 1,153 patients have a glucose test.** Controls need one, so at least 621 patients
+  can't be controls whatever else is true.
+
+## Part 4, step 3: Translation
+
+- **My coded cohort and the algorithm's type 2 list are the same seven codes.** That came from ICD-9's
+  own definitions, not from copying mine. So any case with a type 2 code is in the 169 by
+  construction, and that part of the overlap shouldn't be presented as agreement.
+- **Every patient with a glucose meter has a prediabetes or type 2 code.** Both already exclude
+  controls, so the supplies rule can't remove anyone extra.
+- **"Wellness" encounters include death certifications**, and "ambulatory" includes telemedicine.
+  Encounter class alone isn't enough to mean an in-person visit.
+- **Published code lists age.** All 12 meter and sensor codes are retired in RxNorm, and the insulin
+  list misses the current codes for ordinary human insulin.

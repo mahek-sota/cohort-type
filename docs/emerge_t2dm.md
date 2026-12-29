@@ -167,7 +167,8 @@ dates [PheKB §2.1]. [Kho]: each site used as many years of data as it had.
 
 ## 6. Ambiguities
 
-The proposals are for step 3 and aren't decided yet. The default is to follow the PheKB pseudocode,
+These proposals were made before looking at the data. The decisions are in
+[emerge_mapping.md](emerge_mapping.md#decisions-on-the-ambiguities). The default is to follow the PheKB pseudocode,
 because it is the only complete specification and the authors' executable version agrees with it.
 
 | # | Issue | Proposal |
@@ -176,7 +177,7 @@ because it is the only complete specification and the authors' executable versio
 | A2 | **Control random glucose** is "> 110" in [PheKB §2.2] and ≥ 110 everywhere else | Use ≥ 110 |
 | A3 | **Insulin before the type 2 medication.** The pseudocode, both papers' flowcharts and [KNIME] return "unknown". The prose is looser: [Kho] "required cases with a T2D diagnosis code to have either an abnormal laboratory test or a prescription for a T2D medication", and [Pach] has a similar sentence. Read alone, those would include these patients | Follow the pseudocode. Report how many patients this affects, since it could matter here |
 | A4 | **"Physician entered" (path 5)** means encounter or problem-list diagnoses, not billing codes [PheKB §2.1]. [Pach] also describes medical history diagnoses, enterable by a nurse, as part of the general diagnosis data. [OMOP] counts 2 records rather than 2 distinct dates | Use distinct dates. Whether this data records who entered a diagnosis is a step 2 question |
-| A5 | **"In-person clinician visit" (C1)** has no code list. [PheKB] says outpatient and "office", [Kho] says only "in-person", and [Dict] leaves the evidence to each site | Needs encounter data, which the project doesn't copy. Decide in step 3 |
+| A5 | **"In-person clinician visit" (C1)** has no code list. [PheKB] says outpatient and "office", [Kho] says only "in-person", and [Dict] leaves the evidence to each site | Needs encounter data. Defined in emerge_mapping.md |
 | A6 | **Adults only.** [Kho] "focused on a non-pregnant adult population" and the PheKB entry says "Age: Adult", but the pseudocode has no age or pregnancy rule, and no source read gives a cut-off age | Don't add an age rule. Report how many cases and controls are under 18 |
 | A7 | **Which medication list.** The PheKB entry also attaches an "UPDATED list of DM meds" (`DMmeds_BMJpaper1.docx`). It adds classes missing from the original, including SGLT2 inhibitors and more GLP-1 drugs, and more insulin products. The original list stops at 2011 | Use the original list, because that is what was validated. Report who has only a newer drug |
 | A8 | **The updated ICD list** (`DM_ICD_diagnosis_codes.xlsx`) adds ICD-10 and doesn't repeat the 250.10 and 250.12 exception | Use the original list |
@@ -193,8 +194,10 @@ because it is the only complete specification and the authors' executable versio
   attachments cover the same ground.
 - **The concept codes in [OMOP].** They are OMOP ids, not looked up, so nothing here depends on what
   they mean. That includes the diagnosis-source filter in path 5 (`38000245`).
-- **RxCUI meanings.** Codes are copied as published, not checked against RxNorm. The source calls
-  217360 (Glucotrol XL) "ingredient-level" although it is listed under a brand name.
+- **Some published RxNorm codes are retired or oddly labelled.** Codes are copied as published. In
+  RxNav (2026-12-28), 217360 and 5856 are no longer current, 217360 was a brand name rather than an
+  ingredient, and none of the 12 meter and sensor codes is current. At least two codes in the insulin
+  syringe list, 847187 and 847417, are insulin products, not empty syringes.
 - **No official SNOMED version of this algorithm was found.** The sources use ICD-9. A **different**
   2025 algorithm on PheKB, ["Type 2 Diabetes (T2D)"](https://web.archive.org/web/20260412061248/https://phekb.org/sites/phenotype/files/Type%202%20Diabetes.pdf),
   modifies the Northwestern one and lists SNOMED codes: type 1 46635009, type 2 44054006, prediabetes

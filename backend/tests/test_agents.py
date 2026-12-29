@@ -573,3 +573,12 @@ def test_748_is_the_465_search_without_removing_duplicates(
     ).fetchone()
 
     assert (rows, patients) == (748, 465)
+
+
+def test_agents_see_only_the_tables_behind_the_saved_results(
+    locked: duckdb.DuckDBPyConnection,
+) -> None:
+    tables = {row[0] for row in locked.execute("SHOW TABLES").fetchall()}
+
+    assert tables == {"patients", "conditions", "observations"}
+    assert "medications" not in naive_system(locked)

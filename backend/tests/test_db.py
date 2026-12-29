@@ -48,7 +48,7 @@ def test_definitions_2_and_4_overlap_on_14(con: duckdb.DuckDBPyConnection) -> No
 
 
 def test_every_row_belongs_to_a_known_patient(con: duckdb.DuckDBPyConnection) -> None:
-    for table in ("conditions", "observations"):
+    for table in ("conditions", "observations", "medications", "devices", "encounters"):
         orphans = f"SELECT 1 FROM {table} WHERE PATIENT NOT IN (SELECT Id FROM patients)"
         assert count(con, orphans) == 0
 

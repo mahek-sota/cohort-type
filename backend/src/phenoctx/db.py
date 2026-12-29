@@ -14,6 +14,9 @@ TYPED_COLUMNS = {
     "patients": {"BIRTHDATE": "DATE", "DEATHDATE": "DATE", "source_line": "BIGINT"},
     "conditions": {"START": "DATE", "STOP": "DATE", "source_line": "BIGINT"},
     "observations": {"DATE": "TIMESTAMP", "source_line": "BIGINT"},
+    "medications": {"START": "TIMESTAMP", "STOP": "TIMESTAMP", "source_line": "BIGINT"},
+    "devices": {"START": "TIMESTAMP", "source_line": "BIGINT"},
+    "encounters": {"START": "TIMESTAMP", "source_line": "BIGINT"},
 }
 
 
@@ -37,8 +40,10 @@ def _load_table(con: duckdb.DuckDBPyConnection, table: str, csv_dir: Path) -> No
     con.execute(f"CREATE TABLE {table} AS SELECT *{replace}{line} FROM {source}")
 
 
-def connect(csv_dir: Path | None = None) -> duckdb.DuckDBPyConnection:
-    """Return a new connection with patients, conditions, and observations loaded.
+def connect(
+    csv_dir: Path | None = None, tables: tuple[str, ...] = tuple(TYPED_COLUMNS)
+) -> duckdb.DuckDBPyConnection:
+    """Return a new connection with `tables` loaded, by default every table in `TYPED_COLUMNS`.
 
     With no argument this uses the full CSVs if present, otherwise the committed extract. Passing
     `csv_dir` means exactly that folder, with no fallback, for callers that need the full data.
@@ -49,13 +54,13 @@ def connect(csv_dir: Path | None = None) -> duckdb.DuckDBPyConnection:
     if csv_dir is None:
         csv_dir = DEFAULT_CSV_DIR if _has_all_csvs(DEFAULT_CSV_DIR) else EXTRACT_DIR
 
-    missing = [t for t in TYPED_COLUMNS if not (csv_dir / f"{t}.csv").is_file()]
+    missing = [t for t in tables if not (csv_dir / f"{t}.csv").is_file()]
     if missing:
         raise FileNotFoundError(
             f"Missing {', '.join(missing)} CSV in {csv_dir}. See data/README.md for setup."
         )
 
     con = duckdb.connect(":memory:")
-    for table in TYPED_COLUMNS:
+    for table in tables:
         _load_table(con, table, csv_dir)
     return con
