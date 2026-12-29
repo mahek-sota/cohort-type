@@ -12,10 +12,9 @@ from phenoctx.cohort import CODE_GROUPS
 from phenoctx.db import DEFAULT_CSV_DIR, EXTRACT_DIR, connect
 from phenoctx.emerge import (
     CODE_SETS,
-    NOT_IN_PERSON_VISITS,
+    FIRST_VISITS,
     TYPE_1_SNOMED,
     UNLISTED_MEDICATIONS,
-    VISIT_CLASSES,
     Table,
 )
 
@@ -53,18 +52,7 @@ def build_extract(con: duckdb.DuckDBPyConnection, out_dir: Path) -> None:
         ),
         # The rule only asks for visits on two dates, so this keeps the first visit on each of a
         # patient's first two visit dates.
-        "encounters": f"""
-            SELECT START, PATIENT, ENCOUNTERCLASS, CODE, DESCRIPTION, source_line FROM (
-                SELECT *,
-                    dense_rank() OVER (PARTITION BY PATIENT ORDER BY CAST(START AS DATE)) AS d,
-                    row_number() OVER (
-                        PARTITION BY PATIENT, CAST(START AS DATE) ORDER BY START, source_line
-                    ) AS n
-                FROM encounters
-                WHERE ENCOUNTERCLASS IN ({_sql_list(set(VISIT_CLASSES))})
-                  AND CODE NOT IN ({_sql_list(set(NOT_IN_PERSON_VISITS))})
-            ) WHERE d <= 2 AND n = 1
-        """,
+        "encounters": FIRST_VISITS,
     }
     for table, query in queries.items():
         path = out_dir / f"{table}.csv"

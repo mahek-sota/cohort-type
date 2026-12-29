@@ -106,3 +106,16 @@ Figures come from `scripts/emerge_data_check.py`.
   Encounter class alone isn't enough to mean an in-person visit.
 - **Published code lists age.** All 12 meter and sensor codes are retired in RxNorm, and the insulin
   list misses the current codes for ordinary human insulin.
+
+## Part 4, step 4: Running the algorithm
+
+- **115 cases, 58 controls, 980 neither.** Path 1 has 5 patients, path 2 has 33, path 3 has 19,
+  path 4 has none and path 5 has 58.
+- **Path 5 is the biggest, although I expected it to be held back.** Each code appears once per
+  patient, so it needs two different type 2 codes on different dates, and 58 insulin patients have
+  that.
+- **620 patients are "neither" only because they have no glucose test.** They meet every other
+  control rule.
+- **54 patients with a type 2 code aren't cases.** 34 have no diabetes medication on the lists and no
+  abnormal lab. 11 are on insulin alone with codes on only one date. 9 have both drugs, but the type
+  2 drug didn't come first.

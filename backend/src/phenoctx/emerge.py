@@ -3,8 +3,11 @@
 docs/emerge_t2dm.md is the algorithm as published. docs/emerge_mapping.md explains each choice here.
 """
 
+from itertools import groupby
 from typing import Literal
 
+import duckdb
+from pydantic import BaseModel
 from typing_extensions import TypedDict  # pydantic needs this version on Python < 3.12
 
 Table = Literal["conditions", "medications", "observations", "devices", "encounters"]
@@ -200,3 +203,381 @@ UNAVAILABLE: list[Unavailable] = [
         "handling": "Not mapped. Insulin itself is covered by the medication rule.",
     },
 ]
+
+
+# --- The rules ---
+
+Status = Literal["case", "control", "neither"]
+
+# A result at or above these values is abnormal. One result is enough.
+CASE_LAB_CUTOFFS = {"random_glucose": 200.0, "fasting_glucose": 125.0, "hba1c": 6.5}
+CONTROL_LAB_CUTOFFS = {"random_glucose": 110.0, "fasting_glucose": 110.0, "hba1c": 6.0}
+
+
+class CasePath(TypedDict):
+    """A patient matches when every condition holds. `insulin` None means it isn't checked."""
+
+    id: str
+    text: str
+    type_2_code: bool
+    insulin: bool | None
+    type_2_medication: bool
+    # The first type 2 medication date must be strictly before the first insulin date.
+    medication_first: bool
+    min_abnormal_labs: int
+    min_type_2_dates: int
+
+
+class ControlCriterion(TypedDict):
+    """Holds when the named count in `Facts` is in range."""
+
+    id: str
+    text: str
+    fact: str
+    minimum: int
+    maximum: int | None
+
+
+# Any type 1 code, ever, rules a patient out of every path. The paths can't overlap, and a test
+# checks that.
+CASE_PATHS: list[CasePath] = [
+    {
+        "id": "path_1",
+        "text": "Type 2 code, and a type 2 medication started before insulin",
+        "type_2_code": True,
+        "insulin": True,
+        "type_2_medication": True,
+        "medication_first": True,
+        "min_abnormal_labs": 0,
+        "min_type_2_dates": 0,
+    },
+    {
+        "id": "path_2",
+        "text": "Type 2 code and a type 2 medication, no insulin",
+        "type_2_code": True,
+        "insulin": False,
+        "type_2_medication": True,
+        "medication_first": False,
+        "min_abnormal_labs": 0,
+        "min_type_2_dates": 0,
+    },
+    {
+        "id": "path_3",
+        "text": "Type 2 code and an abnormal lab, no diabetes medication",
+        "type_2_code": True,
+        "insulin": False,
+        "type_2_medication": False,
+        "medication_first": False,
+        "min_abnormal_labs": 1,
+        "min_type_2_dates": 0,
+    },
+    {
+        "id": "path_4",
+        "text": "Type 2 medication and an abnormal lab, no type 2 code",
+        "type_2_code": False,
+        "insulin": None,
+        "type_2_medication": True,
+        "medication_first": False,
+        "min_abnormal_labs": 1,
+        "min_type_2_dates": 0,
+    },
+    {
+        "id": "path_5",
+        "text": "Type 2 codes on two or more dates and insulin, no type 2 medication",
+        "type_2_code": True,
+        "insulin": True,
+        "type_2_medication": False,
+        "medication_first": False,
+        "min_abnormal_labs": 0,
+        "min_type_2_dates": 2,
+    },
+]
+
+# A control must meet all six.
+CONTROL_CRITERIA: list[ControlCriterion] = [
+    {
+        "id": "C1",
+        "text": "In-person visits on two or more dates",
+        "fact": "visit_dates",
+        "minimum": 2,
+        "maximum": None,
+    },
+    {
+        "id": "C2",
+        "text": "At least one glucose test",
+        "fact": "glucose_tests",
+        "minimum": 1,
+        "maximum": None,
+    },
+    {
+        "id": "C3",
+        "text": "No glucose at or above 110 mg/dl and no HbA1c at or above 6.0%",
+        "fact": "control_abnormal_labs",
+        "minimum": 0,
+        "maximum": 0,
+    },
+    {
+        "id": "C4",
+        "text": "No diabetes or related diagnosis code",
+        "fact": "control_diagnoses",
+        "minimum": 0,
+        "maximum": 0,
+    },
+    {
+        "id": "C5",
+        "text": "No type 2 medication, insulin or diabetic supplies",
+        "fact": "control_treatments",
+        "minimum": 0,
+        "maximum": 0,
+    },
+    {
+        "id": "C6",
+        "text": "No family history of diabetes",
+        "fact": "family_history",
+        "minimum": 0,
+        "maximum": 0,
+    },
+]
+
+
+# --- The evaluator ---
+
+
+class EmergeEvidence(BaseModel):
+    """One source row. `row` is the line number in `table`'s CSV.
+
+    `roles` says how the rules use it: its code set or "visit", plus "case_abnormal_lab" and
+    "control_abnormal_lab" for results over those cut-offs.
+    """
+
+    table: Table
+    row: int
+    code: str
+    description: str
+    value: str | None
+    units: str | None
+    date: str
+    roles: list[str]
+
+
+class Facts(BaseModel):
+    """Everything the rules look at for one patient. Dates are calendar dates, YYYY-MM-DD."""
+
+    type_1_codes: int = 0
+    type_2_dates: int = 0
+    first_type_2_medication: str | None = None
+    first_insulin: str | None = None
+    case_abnormal_labs: int = 0
+    visit_dates: int = 0  # Counted only up to 2, which is all the rule needs.
+    glucose_tests: int = 0
+    control_abnormal_labs: int = 0
+    control_diagnoses: int = 0
+    control_treatments: int = 0
+    family_history: int = 0  # Always 0, the published default when it isn't recorded.
+
+
+class EmergePatient(BaseModel):
+    """`path` is set for cases. `failed_controls` lists the control criteria not met."""
+
+    id: str
+    status: Status
+    path: str | None
+    failed_controls: list[str]
+    facts: Facts
+    evidence: list[EmergeEvidence]
+
+
+# The first visit on each of a patient's first two in-person visit dates. Also used to build the
+# extract, so both answer the visit rule from the same rows.
+FIRST_VISITS = f"""
+    SELECT START, PATIENT, ENCOUNTERCLASS, CODE, DESCRIPTION, source_line FROM (
+        SELECT *,
+            dense_rank() OVER (PARTITION BY PATIENT ORDER BY CAST(START AS DATE)) AS d,
+            row_number() OVER (
+                PARTITION BY PATIENT, CAST(START AS DATE) ORDER BY START, source_line
+            ) AS n
+        FROM encounters
+        WHERE ENCOUNTERCLASS IN ({", ".join(f"'{name}'" for name in VISIT_CLASSES)})
+          AND CODE NOT IN ({", ".join(f"'{code}'" for code in NOT_IN_PERSON_VISITS)})
+    ) WHERE d <= 2 AND n = 1
+"""
+
+_ROWS = f"""
+    SELECT * FROM (
+        SELECT PATIENT, 'conditions' AS source, source_line, CODE, DESCRIPTION,
+               NULL AS value, NULL AS units, CAST(START AS VARCHAR) AS day
+        FROM conditions WHERE list_contains($conditions, CODE)
+        UNION ALL
+        SELECT PATIENT, 'medications', source_line, CODE, DESCRIPTION, NULL, NULL,
+               strftime(START, '%Y-%m-%d')
+        FROM medications WHERE list_contains($medications, CODE)
+        UNION ALL
+        SELECT PATIENT, 'observations', source_line, CODE, DESCRIPTION, VALUE, UNITS,
+               strftime(DATE, '%Y-%m-%d')
+        FROM observations WHERE list_contains($observations, CODE)
+        UNION ALL
+        SELECT PATIENT, 'devices', source_line, CODE, DESCRIPTION, NULL, NULL,
+               strftime(START, '%Y-%m-%d')
+        FROM devices WHERE list_contains($devices, CODE)
+        UNION ALL
+        SELECT PATIENT, 'encounters', source_line, CODE, DESCRIPTION, NULL, NULL,
+               strftime(START, '%Y-%m-%d')
+        FROM ({FIRST_VISITS})
+    )
+    WHERE $patient IS NULL OR PATIENT = $patient
+    ORDER BY PATIENT, day, source, source_line
+"""
+
+_CONTROL_DIAGNOSES = {"type_1_diagnosis", "type_2_diagnosis", "other_control_diagnosis"}
+_CONTROL_TREATMENTS = {"type_2_medication", "insulin", "diabetic_supplies"}
+_GLUCOSE = {"random_glucose", "fasting_glucose"}
+_LAB_TESTS = _GLUCOSE | {"hba1c"}
+
+
+def set_of_code() -> dict[tuple[str, str], str]:
+    """Return (table, code) to the name of its code set, for every code the rules use."""
+    sets = {
+        (spec["table"], code): name for name, spec in CODE_SETS.items() for code in spec["codes"]
+    }
+    sets["conditions", TYPE_1_SNOMED] = "type_1_diagnosis"
+    return sets
+
+
+def _roles(name: str, value: str | None) -> list[str]:
+    roles = [name]
+    if name in _LAB_TESTS:
+        try:
+            number = float(value or "")
+        except ValueError:
+            return roles
+        if number >= CASE_LAB_CUTOFFS[name]:
+            roles.append("case_abnormal_lab")
+        if number >= CONTROL_LAB_CUTOFFS[name]:
+            roles.append("control_abnormal_lab")
+    return roles
+
+
+def _facts(rows: list[EmergeEvidence]) -> Facts:
+    def having(*roles: str) -> list[EmergeEvidence]:
+        return [row for row in rows if not set(roles).isdisjoint(row.roles)]
+
+    def first(role: str) -> str | None:
+        return min((row.date for row in having(role)), default=None)
+
+    return Facts(
+        type_1_codes=len(having("type_1_diagnosis")),
+        type_2_dates=len({row.date for row in having("type_2_diagnosis")}),
+        first_type_2_medication=first("type_2_medication"),
+        first_insulin=first("insulin"),
+        case_abnormal_labs=len(having("case_abnormal_lab")),
+        visit_dates=len({row.date for row in having("visit")}),
+        glucose_tests=len(having(*_GLUCOSE)),
+        control_abnormal_labs=len(having("control_abnormal_lab")),
+        control_diagnoses=len(having(*_CONTROL_DIAGNOSES)),
+        control_treatments=len(having(*_CONTROL_TREATMENTS)),
+    )
+
+
+def _matches(path: CasePath, facts: Facts) -> bool:
+    medication, insulin = facts.first_type_2_medication, facts.first_insulin
+    if path["type_2_code"] != (facts.type_2_dates > 0):
+        return False
+    if path["insulin"] is not None and path["insulin"] != (insulin is not None):
+        return False
+    if path["type_2_medication"] != (medication is not None):
+        return False
+    if path["medication_first"] and not (medication and insulin and medication < insulin):
+        return False
+    return (
+        facts.case_abnormal_labs >= path["min_abnormal_labs"]
+        and facts.type_2_dates >= path["min_type_2_dates"]
+    )
+
+
+def matching_paths(facts: Facts) -> list[str]:
+    """Return every case path that matches. There is never more than one."""
+    if facts.type_1_codes:
+        return []
+    return [path["id"] for path in CASE_PATHS if _matches(path, facts)]
+
+
+def failed_controls(facts: Facts) -> list[str]:
+    """Return the control criteria that aren't met. Empty means the patient is a control."""
+    failed = []
+    for rule in CONTROL_CRITERIA:
+        count = getattr(facts, rule["fact"])
+        if count < rule["minimum"] or (rule["maximum"] is not None and count > rule["maximum"]):
+            failed.append(rule["id"])
+    return failed
+
+
+def _deciding_roles(status: Status, path_id: str | None) -> set[str]:
+    """Return the roles whose rows explain the result."""
+    if status == "control":
+        return {"visit", *_LAB_TESTS}
+    if status == "neither":
+        # What stopped them being a control, which includes everything a case path looks at. Missing
+        # visits or glucose tests have no row to show, so they appear only in `failed_controls`.
+        return {*_CONTROL_DIAGNOSES, *_CONTROL_TREATMENTS, "control_abnormal_lab"}
+    path = next(path for path in CASE_PATHS if path["id"] == path_id)
+    used = {
+        "type_2_diagnosis": path["type_2_code"],
+        "insulin": path["insulin"],
+        "type_2_medication": path["type_2_medication"],
+        "case_abnormal_lab": path["min_abnormal_labs"] > 0,
+    }
+    return {role for role, needed in used.items() if needed}
+
+
+def _evaluate(patient_id: str, rows: list[EmergeEvidence]) -> EmergePatient:
+    facts = _facts(rows)
+    path = next(iter(matching_paths(facts)), None)
+    failed = failed_controls(facts)
+    status: Status = "case" if path else "neither" if failed else "control"
+    roles = _deciding_roles(status, path)
+    return EmergePatient(
+        id=patient_id,
+        status=status,
+        path=path,
+        failed_controls=failed,
+        facts=facts,
+        evidence=[row for row in rows if not roles.isdisjoint(row.roles)],
+    )
+
+
+def _rows_by_patient(
+    con: duckdb.DuckDBPyConnection, patient_id: str | None
+) -> dict[str, list[EmergeEvidence]]:
+    sets = set_of_code()
+    params: dict[str, object] = {"patient": patient_id}
+    for table in ("conditions", "medications", "observations", "devices"):
+        params[table] = [code for source, code in sets if source == table]
+
+    by_patient = {}
+    for patient, group in groupby(con.execute(_ROWS, params).fetchall(), key=lambda row: row[0]):
+        by_patient[patient] = [
+            EmergeEvidence(
+                table=table,
+                row=line,
+                code=code,
+                description=description,
+                value=value,
+                units=units,
+                date=day,
+                roles=_roles("visit" if table == "encounters" else sets[table, code], value),
+            )
+            for _, table, line, code, description, value, units, day in group
+        ]
+    return by_patient
+
+
+def evaluate_all(con: duckdb.DuckDBPyConnection) -> list[EmergePatient]:
+    """Run the algorithm on every patient."""
+    rows = _rows_by_patient(con, None)
+    ids = [row[0] for row in con.execute("SELECT Id FROM patients ORDER BY Id").fetchall()]
+    return [_evaluate(patient_id, rows.get(patient_id, [])) for patient_id in ids]
+
+
+def evaluate_patient(con: duckdb.DuckDBPyConnection, patient_id: str) -> EmergePatient:
+    """Run the algorithm on one patient. The caller checks that the patient exists."""
+    return _evaluate(patient_id, _rows_by_patient(con, patient_id).get(patient_id, []))

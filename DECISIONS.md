@@ -425,3 +425,21 @@ that were real judgments:
   classed "ambulatory", and 148 death certifications "wellness".
 - **The extract keeps each patient's first two visit dates, not every visit.** The rule needs only
   two, and all 60,218 qualifying visits would add several MB.
+
+## Part 4, step 4: The evaluator
+
+- **The rules are data, as in `CASE_TIERS`.** `CASE_PATHS`, `CONTROL_CRITERIA` and the two cut-off
+  tables in `emerge.py` hold every rule. The evaluator reduces a patient to the counts and first
+  dates in `Facts`, then checks the rules against those.
+- **Paths aren't tried in priority order.** The published paths can't overlap, and a test checks that
+  over every combination of facts, so the order can't affect who lands where.
+- **Dates are compared as calendar dates, not times.** The published rule compares dates. Metformin
+  at 08:00 and insulin at 20:00 on one day is the same date, so it isn't "before".
+- **Evidence is the rows that decided the result.** A case shows only what its path used. A control
+  shows two visits and every glucose and HbA1c result. "Neither" shows what blocked it from being a
+  control. Something missing has no row to show, so it's listed in `failed_controls` instead.
+- **Every matching prescription is returned, not just the first.** That keeps the evidence complete,
+  but one patient has 641 rows, so the frontend will need to condense them.
+- **Family history is a fact that is always 0.** The rule stays in place and tested, rather than
+  being left out because the data can't trigger it.
+- **The extract and the evaluator share one visit query**, so they can't drift apart.
